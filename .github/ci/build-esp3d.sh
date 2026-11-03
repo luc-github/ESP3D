@@ -39,6 +39,8 @@ else
     platformio run -e esp32dev
     platformio run -e esp32-s2
     platformio run -e esp32-s3
+    platformio run -e wemos_s2_mini
+    platformio run -e esp32_s3_touch_lcd147
     platformio run -e esp32-c3
     platformio run -e esp8266dev
 fi

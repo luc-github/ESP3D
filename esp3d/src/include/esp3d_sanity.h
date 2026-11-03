@@ -55,6 +55,11 @@
 #if (ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC) && !ARDUINO_USB_CDC_ON_BOOT
 #error LOG_OUTPUT_USB_CDC needs ARDUINO_USB_CDC_ON_BOOT=1 (native USB board)
 #endif  // ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC && !ARDUINO_USB_CDC_ON_BOOT
+#if (ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC) && defined(USB_CDC_CLIENT_FEATURE)
+#if not defined(ESP_NO_SANITY_CHECK)
+#warning You use same USB CDC port for client and log
+#endif  // ESP_NO_SANITY_CHECK
+#endif  // ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC && USB_CDC_CLIENT_FEATURE
 #endif  // ESP_LOG_FEATURE
 
 /**************************

@@ -3175,6 +3175,64 @@ the admin password if authentication is enabled
 
 +++
 archetype = "section"
+title = "[ESP902]"
+weight = 800
++++
+Set USB host (OTG) baudrate, used when printer is connected to ESP USB port
+Only available on ESP32 S2/S3 built with `USB_SERIAL_FEATURE`, applied at next boot
+
+## Input
+`[ESP902]<baudrate> json=<no> pwd=<admin password>`
+
+* json=no
+the output format
+
+* baudrate
+  * if baudrate is empty, it will display current baudrate
+  * if baudrate is not empty, it will set the baudrate
+  currently only these baudrates are supported:
+    - 9600
+    - 19200
+    - 38400
+    - 57600
+    - 74880
+    - 115200
+    - 230400
+    - 250000
+    - 500000
+    - 921600
+    - 1000000
+    - 1958400
+    - 2000000
+
+* pwd=<admin password>
+the admin password if authentication is enabled
+
+
+## Output
+
+- In json format
+
+```json
+{
+   "cmd":"902",
+   "status":"ok",
+   "data":"115200"
+}
+```
+
+* `cmd` Id of requested command, should be `902`
+* `status` status of command, should be `ok`
+* `data` content of response, here the current baudrate
+
+ - plain text format
+
+```Text
+115200
+```
+
++++
+archetype = "section"
 title = "[ESP910]"
 weight = 800
 +++
@@ -3368,6 +3426,54 @@ the admin password if authentication is enabled
 
 ```Text
 ENABLED - Connected
+```
+
++++
+archetype = "section"
+title = "[ESP950]"
+weight = 800
++++
+Set printer output: serial (UART) or USB host (OTG, printer connected to ESP USB port)
+Only available on ESP32 S2/S3 built with `USB_SERIAL_FEATURE`, applied at next boot
+Not related to native USB CDC client ([ESP935])
+
+## Input
+`[ESP950]<output> json=<no> pwd=<admin password>`
+
+* json=no
+the output format
+
+* output
+  * if output is empty, it will display current output
+  * if output is not empty, it will set the output
+  currently only these outputs are supported:
+    - SERIAL
+    - USB-OTG (`USB` is still accepted as alias)
+
+* pwd=<admin password>
+the admin password if authentication is enabled
+
+
+## Output
+
+- In json format
+
+```json
+{
+   "cmd":"950",
+   "status":"ok",
+   "data":"SERIAL"
+}
+```
+
+* `cmd` Id of requested command, should be `950`
+* `status` status of command, should be `ok`
+* `data` content of response, here the current output
+
+ - plain text format
+
+```Text
+SERIAL
 ```
 
 +++
