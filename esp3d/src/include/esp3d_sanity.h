@@ -104,7 +104,7 @@
 #error USB-CDC needs a native USB ESP32 (S2/S3/C3/C6) built with ARDUINO_USB_CDC_ON_BOOT=1
 #endif
 #if defined(USB_SERIAL_FEATURE)
-#error USB-CDC (device) and USB-Serial (host) cannot be used together
+#error USB-CDC (device) and USB-OTG (host, USB_SERIAL_FEATURE) cannot be used together
 #endif
 #endif
 
