@@ -22,10 +22,14 @@
 #include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
+#if defined(HTTP_FEATURE)
+#include "../../modules/websocket/websocket_server.h"
+#endif  // HTTP_FEATURE
 
 #define COMMAND_ID 500
-// Get connection status
-//[ESP500] json=<no> pwd=<admin password>
+// Get connection status / login with pwd / logout
+//[ESP500] json=<no> pwd=<user/admin password>
+//[ESP500]LOGOUT json=<no>
 void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -38,6 +42,22 @@ void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
   bool json = hasTag(msg, cmd_params_pos, "json");
 
   String tmpstr = get_clean_param(msg, cmd_params_pos);
+  if (tmpstr.equalsIgnoreCase("LOGOUT")) {
+    // client is back to guest
+    setClientAuthentication(target, ESP3DAuthenticationLevel::guest);
+#if defined(HTTP_FEATURE)
+    if (target == ESP3DClientType::http) {
+      AuthenticationService::ClearCurrentHttpSession();
+      // the terminal websocket belongs to the closed session
+      websocket_terminal_server.closeClients();
+    }
+#endif  // HTTP_FEATURE
+    // effective level: unsecured serial links stay admin
+    msg->authentication_level = (target == ESP3DClientType::http)
+                                    ? ESP3DAuthenticationLevel::guest
+                                    : getClientAuthentication(target);
+    tmpstr = "";
+  }
   if (tmpstr.length() == 0) {
     switch (msg->authentication_level) {
       case ESP3DAuthenticationLevel::admin:

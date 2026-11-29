@@ -44,6 +44,8 @@
  * ***********************/
 
 #if defined(ESP_LOG_FEATURE)
+// always displayed: a log build must not be deployed
+#warning ESP_LOG_FEATURE is enabled: development build, do not deploy
 #if ESP_LOG_FEATURE == ESP_SERIAL_OUTPUT
 #if not defined(ESP_NO_SANITY_CHECK)
 #warning You use same serial for output and log

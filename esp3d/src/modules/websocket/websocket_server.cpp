@@ -85,35 +85,84 @@ bool WebSocket_Server::isConnected() {
   return false;
 }
 
+bool WebSocket_Server::hasOtherClient(uint8_t num) {
+  if (_websocket_server) {
+    for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+      if (i != num && _websocket_server->clientIsConnected(i)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 void WebSocket_Server::closeClients() {
   if (_websocket_server) {
     _websocket_server->disconnect();
+  }
+}
+
+void WebSocket_Server::disconnect(uint8_t num) {
+  if (_websocket_server) {
+    _websocket_server->disconnect(num);
   }
 }
 #if defined(WS_DATA_FEATURE)
 // Events for Websocket bridge
 void handle_Websocket_Server_Event(uint8_t num, uint8_t type, uint8_t *payload,
                                    size_t length) {
-  (void)num;
   switch (type) {
     case WStype_DISCONNECTED:
       esp3d_log_d("[%u] Disconnected! port %d", num,
                 websocket_data_server.port());
+      // only the active client owns the authentication and the transfer
+      if (num == websocket_data_server.get_currentID()) {
+        websocket_data_server.closeTransfer();
+        websocket_data_server.initAuthentication();
+      }
       break;
     case WStype_CONNECTED: {
+      // only one client at a time, dead connections are closed by heartbeat
+      if (websocket_data_server.hasOtherClient(num)) {
+        esp3d_log_e("[%u] Refused, another client is connected port %d", num,
+                    websocket_data_server.port());
+        websocket_data_server.pushMSG(
+            num, "error: another client is already connected\n");
+        websocket_data_server.disconnect(num);
+        break;
+      }
+      websocket_data_server.set_currentID(num);
       websocket_data_server.initAuthentication();
       esp3d_log_d("[%u] Connected! port %d, %s", num,
                 websocket_data_server.port(), payload);
-      websocket_data_server.pushMSG(num, "Welcome to ESP3D-X V1\n");
+      // one welcome frame (protocol V1), with the server firmware name
+#if defined(AUTHENTICATION_FEATURE)
+      websocket_data_server.pushMSG(
+          num, "Welcome to ESP3D V" FW_VERSION
+               ", please enter a command with credentials.\n");
+#else
+      websocket_data_server.pushMSG(num, "Welcome to ESP3D V" FW_VERSION ".\n");
+#endif  // AUTHENTICATION_FEATURE
     } break;
     case WStype_TEXT:
+      if (num != websocket_data_server.get_currentID()) {
+        break;
+      }
       esp3d_log_d("[%u] get Text: %s port %d", num, payload,
                 websocket_data_server.port());
       websocket_data_server.push2RXbuffer(payload, length);
       break;
     case WStype_BIN:
+      if (num != websocket_data_server.get_currentID()) {
+        break;
+      }
       esp3d_log_d("[%u] get binary length: %u port %d", num, length,
                 websocket_data_server.port());
+#if defined(AUTHENTICATION_FEATURE)
+      // binary frames are activity too (long uploads must not expire)
+      esp3d_commands.checkStreamSessionExpiry(ESP3DClientType::websocket);
+      esp3d_commands.touchStreamClient(ESP3DClientType::websocket);
+#endif  // AUTHENTICATION_FEATURE
       websocket_data_server.handleV1Binary(num, payload, length);
       break;
     default:
@@ -122,6 +171,22 @@ void handle_Websocket_Server_Event(uint8_t num, uint8_t type, uint8_t *payload,
 }
 #endif  // WS_DATA_FEATURE
 #if defined(HTTP_FEATURE)
+#if defined(AUTHENTICATION_FEATURE)
+// WebUI session of the terminal socket, from the handshake cookie
+static String terminal_pending_session;
+static String terminal_session;
+
+// true if the session of the terminal socket ended: socket is closed
+static bool terminal_session_revoked(uint8_t num) {
+  if (AuthenticationService::isValidSession(terminal_session.c_str())) {
+    return false;
+  }
+  esp3d_log("[%u] Session not valid, close terminal socket", num);
+  websocket_terminal_server.disconnect(num);
+  return true;
+}
+#endif  // AUTHENTICATION_FEATURE
+
 // Events for Websocket used in WebUI for events and serial bridge
 void handle_Websocket_Terminal_Event(uint8_t num, uint8_t type,
                                      uint8_t *payload, size_t length) {
@@ -136,6 +201,9 @@ void handle_Websocket_Terminal_Event(uint8_t num, uint8_t type,
     case WStype_CONNECTED: {
       esp3d_log_d("[%u] Connected! port %d, %s", num,
                 websocket_terminal_server.port(), (const char *)payload);
+#if defined(AUTHENTICATION_FEATURE)
+      terminal_session = terminal_pending_session;
+#endif  // AUTHENTICATION_FEATURE
       msg = "currentID:" + String(num);
       // send message to client
       websocket_terminal_server.set_currentID(num);
@@ -147,24 +215,39 @@ void handle_Websocket_Terminal_Event(uint8_t num, uint8_t type,
                 websocket_terminal_server.port());
     } break;
     case WStype_TEXT:
+      // we do not expect any input but the WebUI heartbeat PING, always
+      // answered: PING:<time left>:<time out> for the session of the socket
+      // (read only, the session is refreshed by HTTP requests only), or
+      // PONG:<server millis> when there is no session time to report
+      msg = (const char *)payload;
+      if (msg.startsWith("PING")) {
+        String response;
 #if defined(AUTHENTICATION_FEATURE)
-      // we do not expect any input but ping to get session timeout if any
-      if (AuthenticationService::getSessionTimeout() != 0) {
-        msg = (const char *)payload;
-        if (msg.startsWith("PING:")) {
-          String session = msg.substring(5);
-          String response =
-              "PING:" + String(AuthenticationService::getSessionRemaining(
-                            session.c_str()));
+        if (msg.startsWith("PING:") &&
+            AuthenticationService::getSessionTimeout() != 0) {
+          response = "PING:" + String(AuthenticationService::getSessionRemaining(
+                                   terminal_session.c_str()));
           response += ":" + String(AuthenticationService::getSessionTimeout());
-          websocket_terminal_server.pushMSG(num, response.c_str());
+        } else
+#endif  // AUTHENTICATION_FEATURE
+        {
+          response = "PONG:" + String(millis());
         }
+        websocket_terminal_server.pushMSG(num, response.c_str());
       }
+#if defined(AUTHENTICATION_FEATURE)
+      // any data received: check the session is still valid (after the ping
+      // answer, so the WebUI gets the remaining time 0)
+      terminal_session_revoked(num);
 #endif  // AUTHENTICATION_FEATURE
         // esp3d_log_d("[IGNORED][%u] get Text: %s  port %d", num, payload,
         // websocket_terminal_server.port());
       break;
     case WStype_BIN:
+#if defined(AUTHENTICATION_FEATURE)
+      // any data received: check the session is still valid
+      terminal_session_revoked(num);
+#endif  // AUTHENTICATION_FEATURE
       // we do not expect any input
       // esp3d_log_d("[IGNORED][%u] get binary length: %u  port %d", num,
       // length, websocket_terminal_server.port());
@@ -173,6 +256,30 @@ void handle_Websocket_Terminal_Event(uint8_t num, uint8_t type,
       break;
   }
 }
+#if defined(AUTHENTICATION_FEATURE)
+// Check the WebUI session cookie during terminal websocket handshake
+bool validate_Terminal_Header(String headerName, String headerValue) {
+  if (!headerName.equalsIgnoreCase("Cookie")) {
+    return true;
+  }
+  int pos = headerValue.indexOf("ESPSESSIONID=");
+  if (pos == -1) {
+    esp3d_log_e("Terminal websocket refused: no session cookie");
+    return false;
+  }
+  int pos2 = headerValue.indexOf(";", pos);
+  String sessionID = headerValue.substring(pos + strlen("ESPSESSIONID="),
+                                           pos2 == -1 ? headerValue.length()
+                                                      : (unsigned int)pos2);
+  sessionID.trim();
+  if (!AuthenticationService::isValidSession(sessionID.c_str())) {
+    esp3d_log_e("Terminal websocket refused: invalid session");
+    return false;
+  }
+  terminal_pending_session = sessionID;
+  return true;
+}
+#endif  // AUTHENTICATION_FEATURE
 #endif  // HTTP_FEATURE
 
 int WebSocket_Server::available() { return _RXbufferSize; }
@@ -213,11 +320,22 @@ bool WebSocket_Server::begin(uint16_t port) {
 #if defined(HTTP_FEATURE)  // terminal websocket for HTTP
     if (port == 0) {
       _websocket_server->onEvent(handle_Websocket_Terminal_Event);
+#if defined(AUTHENTICATION_FEATURE)
+      // handshake needs a valid WebUI session cookie
+      const char *mandatoryHeaders[] = {"Cookie"};
+      _websocket_server->onValidateHttpHeader(validate_Terminal_Header,
+                                              mandatoryHeaders, 1);
+#endif  // AUTHENTICATION_FEATURE
+      _websocket_server->enableHeartbeat(WS_PING_INTERVAL, WS_PONG_TIMEOUT,
+                                         WS_PONG_MAX_MISSED);
     }
 #endif                        // HTTP_FEATURE
 #if defined(WS_DATA_FEATURE)  // terminal websocket for HTTP
     if ((port != 0) && _protocol != "log") {
       _websocket_server->onEvent(handle_Websocket_Server_Event);
+      // free the single client slot if the client is dead
+      _websocket_server->enableHeartbeat(WS_PING_INTERVAL, WS_PONG_TIMEOUT,
+                                         WS_PONG_MAX_MISSED);
       _RXbuffer = (uint8_t *)malloc(RXBUFFERSIZE + 1);
       if (!_RXbuffer) {
         return false;
@@ -246,6 +364,11 @@ void WebSocket_Server::end() {
     _port = 0;
   }
   _started = false;
+  closeTransfer();
+  initAuthentication();
+}
+
+void WebSocket_Server::closeTransfer() {
 #if defined(WS_DATA_FEATURE) && (defined(FILESYSTEM_FEATURE) || defined(SD_DEVICE))
   if (_transferState != 'O') {
 #if defined(FILESYSTEM_FEATURE)
@@ -265,7 +388,6 @@ void WebSocket_Server::end() {
   _transferState = 'O';
   _transferTargetFS = 0;
 #endif
-  initAuthentication();
 }
 
 WebSocket_Server::operator bool() const { return _started; }
@@ -317,8 +439,10 @@ void WebSocket_Server::push2RXbuffer(uint8_t *sbuf, size_t len) {
     } else {
       _RXbuffer[_RXbufferSize] = sbuf[i];
       _RXbufferSize++;
+      // a line ends at \n or \r (protocol V1)
       if (_RXbufferSize > RXBUFFERSIZE ||
-          _RXbuffer[_RXbufferSize - 1] == '\n') {
+          _RXbuffer[_RXbufferSize - 1] == '\n' ||
+          _RXbuffer[_RXbufferSize - 1] == '\r') {
         flushRXbuffer();
       }
     }
@@ -340,7 +464,16 @@ void WebSocket_Server::flushRXChar(char c) {
 
 void WebSocket_Server::flushRXbuffer() {
   _RXbuffer[_RXbufferSize] = 0x0;
-  flushRXData((uint8_t *)_RXbuffer, _RXbufferSize, ESP3DMessageType::unique);
+  // empty / whitespace only lines are dropped for every client: no answer,
+  // not forwarded, not counted as activity (protocol V1)
+  bool empty = true;
+  for (uint16_t i = 0; i < _RXbufferSize && empty; i++) {
+    char c = _RXbuffer[i];
+    empty = (c == ' ' || c == '\t' || c == '\r' || c == '\n');
+  }
+  if (!empty) {
+    flushRXData((uint8_t *)_RXbuffer, _RXbufferSize, ESP3DMessageType::unique);
+  }
   _RXbufferSize = 0;
 }
 
@@ -389,12 +522,93 @@ void WebSocket_Server::flush(void) {
   flushRXbuffer();
 }
 
+// replace invalid UTF-8 bytes by '?': a TEXT frame must be valid UTF-8 or
+// the client closes the connection
+static void sanitizeUtf8(uint8_t *buffer, size_t size) {
+  size_t i = 0;
+  while (i < size) {
+    uint8_t c = buffer[i];
+    size_t len = 0;
+    uint8_t min2 = 0x80;
+    uint8_t max2 = 0xBF;
+    if (c < 0x80) {
+      len = 1;
+    } else if (c >= 0xC2 && c <= 0xDF) {
+      len = 2;
+    } else if (c >= 0xE0 && c <= 0xEF) {
+      len = 3;
+      if (c == 0xE0) min2 = 0xA0;
+      if (c == 0xED) max2 = 0x9F;
+    } else if (c >= 0xF0 && c <= 0xF4) {
+      len = 4;
+      if (c == 0xF0) min2 = 0x90;
+      if (c == 0xF4) max2 = 0x8F;
+    }
+    bool valid = (len > 0) && (i + len <= size);
+    for (size_t j = 1; valid && j < len; j++) {
+      uint8_t cc = buffer[i + j];
+      uint8_t lo = (j == 1) ? min2 : 0x80;
+      uint8_t hi = (j == 1) ? max2 : 0xBF;
+      if (cc < lo || cc > hi) {
+        valid = false;
+      }
+    }
+    if (valid) {
+      i += len;
+    } else {
+      buffer[i] = '?';
+      i++;
+    }
+  }
+}
+
+// number of bytes at the end of the buffer that start a multi-byte UTF-8
+// character not complete yet (0 if none): they wait for the next frame
+static size_t incompleteUtf8Tail(const uint8_t *buffer, size_t size) {
+  for (size_t k = 1; k <= 3 && k <= size; k++) {
+    uint8_t c = buffer[size - k];
+    if (c >= 0x80 && c <= 0xBF) {
+      continue;  // continuation byte, look for the lead byte
+    }
+    size_t len = 0;
+    if (c >= 0xC2 && c <= 0xDF) {
+      len = 2;
+    } else if (c >= 0xE0 && c <= 0xEF) {
+      len = 3;
+    } else if (c >= 0xF0 && c <= 0xF4) {
+      len = 4;
+    }
+    // ASCII, invalid byte, or complete character: nothing to keep
+    return (len > k) ? k : 0;
+  }
+  return 0;
+}
+
 void WebSocket_Server::flushTXbuffer(void) {
   if (_started) {
     if ((_TXbufferSize > 0) && (_websocket_server->connectedClients() > 0)) {
       if (_websocket_server) {
-        _websocket_server->broadcastBIN(_TXbuffer, _TXbufferSize);
-        esp3d_log_d("WS Broadcast bin port %d: %d bytes", port(), _TXbufferSize);
+        if (_type == ESP3DClientType::websocket) {
+          // data socket: text answers / machine output in TEXT frames, only V1
+          // frames are BINARY. A character is never split across 2 frames.
+          size_t tail = incompleteUtf8Tail(_TXbuffer, _TXbufferSize);
+          size_t size = _TXbufferSize - tail;
+          if (size > 0) {
+            sanitizeUtf8(_TXbuffer, size);
+            _websocket_server->broadcastTXT(_TXbuffer, size);
+            esp3d_log_d("WS Broadcast txt port %d: %d bytes", port(),
+                        (int)size);
+          }
+          // keep the incomplete character for the next frame
+          memmove(_TXbuffer, _TXbuffer + size, tail);
+          _TXbufferSize = tail;
+          _lastTXflush = millis();
+          return;
+        } else {
+          _websocket_server->broadcastBIN(_TXbuffer, _TXbufferSize);
+          esp3d_log_d("WS Broadcast bin port %d: %d bytes", port(),
+                      _TXbufferSize);
+        }
       }
       // refresh timout
       _lastTXflush = millis();
@@ -414,25 +628,29 @@ void WebSocket_Server::handleV1Binary(uint8_t num, uint8_t *payload, size_t leng
   
   uint8_t *pdata = payload + 4;
   esp3d_log_d("V1 Binary: length=%u, op=%s, plen=%u", length, op, plen);
-  
-  auto close_transfer = [&]() {
-    if (_transferState == 'O') return;
-#if defined(FILESYSTEM_FEATURE)
-    if (_transferTargetFS == 1) {
-      if (_transferFileFS) _transferFileFS.close();
-      ESP_FileSystem::releaseFS();
+
+#if defined(AUTHENTICATION_FEATURE)
+  // guest: answer login required before any change of transfer state
+  if (_auth == ESP3DAuthenticationLevel::guest) {
+    esp3d_log_e("V1 Binary: op=%s refused, login required", op);
+    if (!_websocket_server) return;
+    if (strcmp(op, "SR") == 0 || strcmp(op, "SU") == 0 ||
+        strcmp(op, "EU") == 0 || strcmp(op, "SD") == 0) {
+      uint8_t resp[5] = {0, 0, 1, 0, 'L'};
+      // reply opcode is the request opcode reversed: SR->RS, SU->US...
+      resp[0] = op[1];
+      resp[1] = op[0];
+      _websocket_server->sendBIN(num, resp, 5);
+    } else if (strcmp(op, "UP") == 0) {
+      uint8_t resp[9] = {'P', 'U', 5, 0, 'L', 0xFF, 0xFF, 0xFF, 0xFF};
+      if (plen >= 4) {
+        resp[5] = pdata[0]; resp[6] = pdata[1]; resp[7] = pdata[2]; resp[8] = pdata[3];
+      }
+      _websocket_server->sendBIN(num, resp, 9);
     }
-#endif
-#if defined(SD_DEVICE)
-    if (_transferTargetFS == 2) {
-      if (_transferFileSD) _transferFileSD.close();
-      ESP_SD::setState(ESP_SDCARD_IDLE);
-      ESP_SD::releaseFS();
-    }
-#endif
-    _transferState = 'O';
-    _transferTargetFS = 0;
-  };
+    return;
+  }
+#endif  // AUTHENTICATION_FEATURE
 
   if (strcmp(op, "SR") == 0) {
     uint8_t resp[6] = {'R', 'S', 2, 0, _transferState, 1};
@@ -598,12 +816,12 @@ void WebSocket_Server::handleV1Binary(uint8_t num, uint8_t *payload, size_t leng
       if (_websocket_server) _websocket_server->sendBIN(num, resp, 9);
     }
   } else if (strcmp(op, "EU") == 0) {
-    close_transfer();
+    closeTransfer();
     uint8_t resp[5] = {'U', 'E', 1, 0, 'O'};
     if (_websocket_server) _websocket_server->sendBIN(num, resp, 5);
   } else if (strcmp(op, "CM") == 0) {
     if (plen >= 1 && pdata[0] == 'A') {
-      close_transfer();
+      closeTransfer();
     }
   }
 #else

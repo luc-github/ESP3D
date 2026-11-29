@@ -179,6 +179,9 @@ void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
           AuthenticationService::setSessionTimeout(1000 * 60 * sval.toInt());
           break;
 #endif // HTTP_FEATURE
+        case ESP_STREAM_SESSION_TIMEOUT:
+          setStreamSessionTimeout((uint8_t)sval.toInt());
+          break;
 #endif  // AUTHENTICATION_FEATURE
 #ifdef SD_DEVICE
         case ESP_SD_SPEED_DIV:

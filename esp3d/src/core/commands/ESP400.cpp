@@ -338,6 +338,11 @@ void ESP3DCommands::ESP400(int cmd_params_pos, ESP3DMessage* msg) {
                   "session timeout", nullptr, nullptr, 255, 0, -1, -1, nullptr,
                   true, target, requestId);
 
+  // stream clients session timeout
+  dispatchSetting(json, "security/security", ESP_STREAM_SESSION_TIMEOUT,
+                  "stream session timeout", nullptr, nullptr, 254, 0, -1, -1,
+                  nullptr, true, target, requestId);
+
 #if COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL == MKS_SERIAL
   // Secure Serial
   dispatchSetting(json, "security/security", ESP_SECURE_SERIAL, "serial",

@@ -24,8 +24,25 @@
 #include "../esp3d_settings.h"
 
 #define COMMAND_ID 510
-// set/display session time out
-//[ESP510]<timeout> json=<no> pwd=<admin password>
+
+// check one timeout value (minutes), before any write
+static bool isValidTimeout(ESP3DSettingIndex index, const String& value) {
+  if (value.length() == 0 || value.length() > 3) {
+    return false;
+  }
+  for (uint i = 0; i < value.length(); i++) {
+    if (!isdigit(value[i])) {
+      return false;
+    }
+  }
+  int ivalue = value.toInt();
+  return ivalue <= 255 &&
+         ESP3DSettings::isValidByteSetting((uint8_t)ivalue, index);
+}
+
+// set/display session time out for http and for stream clients (in min)
+//[ESP510]<timeout> json=<no> pwd=<admin password> (http, for compatibility)
+//[ESP510]HTTP=<timeout> STREAM=<timeout> json=<no> pwd=<admin password>
 void ESP3DCommands::ESP510(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -37,41 +54,63 @@ void ESP3DCommands::ESP510(int cmd_params_pos, ESP3DMessage* msg) {
   String ok_msg = "ok";
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
-    const ESP3DSettingDescription* settingPtr =
-        ESP3DSettings::getSettingPtr(ESP_SESSION_TIMEOUT);
-    if (settingPtr) {
-      ok_msg = String(ESP3DSettings::readByte(ESP_SESSION_TIMEOUT));
+    String httpTimeout = String(ESP3DSettings::readByte(ESP_SESSION_TIMEOUT));
+    String streamTimeout =
+        String(ESP3DSettings::readByte(ESP_STREAM_SESSION_TIMEOUT));
+    if (json) {
+      // keys are the parameter names, same as ESP3D-X
+      ok_msg = "{\"HTTP\":\"" + httpTimeout + "\",\"STREAM\":\"" +
+               streamTimeout + "\"}";
     } else {
-      hasError = true;
-      error_msg = "This setting is unknown";
+      ok_msg = "HTTP=" + httpTimeout + " STREAM=" + streamTimeout;
     }
   } else {
-#if defined(AUTHENTICATION_FEATURE)
-    if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
-      dispatchAuthenticationError(msg, COMMAND_ID, json);
-      return;
+    bool hasHttp = false;
+    bool hasStream = false;
+    String httpTimeout = get_param(msg, cmd_params_pos, "HTTP=", &hasHttp);
+    String streamTimeout =
+        get_param(msg, cmd_params_pos, "STREAM=", &hasStream);
+    if (!hasHttp && !hasStream) {
+      // old syntax: [ESP510]<timeout> is http timeout
+      hasHttp = true;
+      httpTimeout = tmpstr;
     }
-#endif  // AUTHENTICATION_FEATURE
-    if (ESP3DSettings::isValidByteSetting((uint8_t)tmpstr.toInt(),
-                                          ESP_SESSION_TIMEOUT)) {
-      esp3d_log("Value %s is valid", tmpstr.c_str());
-      if (!ESP3DSettings::writeByte(ESP_SESSION_TIMEOUT,
-                                    (uint8_t)tmpstr.toInt())) {
-        hasError = true;
-        error_msg = "Set value failed";
-      }
-    } else {
+    // check both values first: nothing is written if one is invalid
+    if (hasHttp && !isValidTimeout(ESP_SESSION_TIMEOUT, httpTimeout)) {
       hasError = true;
-      error_msg = "Invalid parameter";
+      error_msg = "Invalid HTTP timeout";
+    } else if (hasStream &&
+               !isValidTimeout(ESP_STREAM_SESSION_TIMEOUT, streamTimeout)) {
+      hasError = true;
+      error_msg = "Invalid STREAM timeout";
+    }
+    if (!hasError && hasHttp) {
+      if (ESP3DSettings::writeByte(ESP_SESSION_TIMEOUT,
+                                   (uint8_t)httpTimeout.toInt())) {
+#if defined(HTTP_FEATURE)
+        AuthenticationService::setSessionTimeout(1000 * 60 *
+                                                 httpTimeout.toInt());
+#endif  // HTTP_FEATURE
+      } else {
+        hasError = true;
+        error_msg = "Set failed";
+      }
+    }
+    if (!hasError && hasStream) {
+      if (ESP3DSettings::writeByte(ESP_STREAM_SESSION_TIMEOUT,
+                                   (uint8_t)streamTimeout.toInt())) {
+        setStreamSessionTimeout((uint8_t)streamTimeout.toInt());
+      } else {
+        hasError = true;
+        error_msg = "Set failed";
+      }
     }
   }
   if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,

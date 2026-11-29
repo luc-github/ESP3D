@@ -131,9 +131,11 @@ const uint16_t SysboolKeysPos[] = {ESP_VERBOSE_BOOT, ESP_SECURE_SERIAL};
 const char* NetbyteKeysVal[] = {"AP_channel"};
 
 const uint16_t NetbyteKeysPos[] = {ESP_AP_CHANNEL};
-const char* ServbyteKeysVal[] = {"Session_timeout", "SD_SPEED"};
+const char* ServbyteKeysVal[] = {"Session_timeout", "SD_SPEED",
+                                 "Stream_session_timeout"};
 
-const uint16_t ServbyteKeysPos[] = {ESP_SESSION_TIMEOUT, ESP_SD_SPEED_DIV};
+const uint16_t ServbyteKeysPos[] = {ESP_SESSION_TIMEOUT, ESP_SD_SPEED_DIV,
+                                    ESP_STREAM_SESSION_TIMEOUT};
 
 bool processString(const char** keysval, const uint16_t* keypos,
                    const size_t size, const char* key, const char* value,

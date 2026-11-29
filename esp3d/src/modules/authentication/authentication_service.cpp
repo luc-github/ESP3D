@@ -27,6 +27,7 @@
 #if defined(HTTP_FEATURE)
 #if defined(ARDUINO_ARCH_ESP32)
 #include <WebServer.h>
+#include <esp_random.h>
 #endif  // ARDUINO_ARCH_ESP32
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
@@ -184,7 +185,8 @@ bool AuthenticationService::AddAuthIP(auth_ip *item) {
   return true;
 }
 
-// Session ID based on IP and time using 16 char
+// Session ID: 16 hex chars from the hardware random generator, so it cannot
+// be guessed (it was based on IP and time)
 char *AuthenticationService::create_session_ID() {
   static char sessionID[17];
   // reset SESSIONID
@@ -195,17 +197,14 @@ char *AuthenticationService::create_session_ID() {
     strcpy(sessionID, "NONE");
     return sessionID;
   }
-  // get time
-  uint32_t now = millis();
-  // get remote IP
-  IPAddress remoteIP = _webserver->client().remoteIP();
-  // generate SESSIONID
-  if (0 > sprintf(sessionID, "%02X%02X%02X%02X%02X%02X%02X%02X", remoteIP[0],
-                  remoteIP[1], remoteIP[2], remoteIP[3],
-                  (uint8_t)((now >> 0) & 0xff), (uint8_t)((now >> 8) & 0xff),
-                  (uint8_t)((now >> 16) & 0xff),
-                  (uint8_t)((now >> 24) & 0xff))) {
-    strcpy(sessionID, "NONE");
+  for (int i = 0; i < 2; i++) {
+#if defined(ARDUINO_ARCH_ESP32)
+    uint32_t value = esp_random();
+#endif  // ARDUINO_ARCH_ESP32
+#if defined(ARDUINO_ARCH_ESP8266)
+    uint32_t value = ESP.random();
+#endif  // ARDUINO_ARCH_ESP8266
+    sprintf(sessionID + (8 * i), "%08X", (unsigned int)value);
   }
   return sessionID;
 }
@@ -326,6 +325,29 @@ uint32_t AuthenticationService::getSessionRemaining(const char *sessionID) {
     current = current->_next;
   }
   return 0;
+}
+
+// Check if session exists, is authenticated and not expired
+bool AuthenticationService::isValidSession(const char *sessionID) {
+  if ((sessionID == nullptr) || (strlen(sessionID) == 0)) {
+    return false;
+  }
+  auth_ip *current = _head;
+  while (current) {
+    if (strcmp(sessionID, current->sessionID) == 0) {
+      if (current->level != ESP3DAuthenticationLevel::user &&
+          current->level != ESP3DAuthenticationLevel::admin) {
+        return false;
+      }
+      if (_sessionTimeout != 0 &&
+          (millis() - current->last_time) > _sessionTimeout) {
+        return false;
+      }
+      return true;
+    }
+    current = current->_next;
+  }
+  return false;
 }
 
 // Review all IP to reset timers

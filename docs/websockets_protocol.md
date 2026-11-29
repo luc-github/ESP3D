@@ -23,11 +23,32 @@ Both endpoints use the same WebSocket transport (HTTP upgrade, TEXT and BINARY f
 Depending on the underlying HTTP server framework, the deployment of these two endpoints differs:
 
 - **ESP-IDF (`httpd_ws`)**: Both `/ws` and `/wsdata` operate on the **same HTTP port** (port 80). The server routes connections to the correct handler strictly based on the requested URI path.
-- **Arduino (`WebSocketsServer`)**: The server cannot natively multiplex WebSockets on the main HTTP port 80. Instead, ESP3D creates **two separate TCP listeners on different ports**. Typically, the Terminal WebSocket uses `HTTP_PORT + 1` (e.g., 81), and the Data WebSocket uses the port configured in settings (`ESP_WEBSOCKET_PORT`, typically 82). The URI path (`/ws` vs `/wsdata`) is ignored; the client must connect to the correct **port** directly.
+- **Arduino (`WebSocketsServer`)**: The server cannot natively multiplex WebSockets on the main HTTP port 80. Instead, ESP3D creates **two separate TCP listeners on different ports**. Typically, the Terminal WebSocket uses `HTTP_PORT + 1` (e.g., 81), and the Data WebSocket uses the port configured in settings (`ESP_WEBSOCKET_PORT`, **8282** by default). The URI path (`/ws` vs `/wsdata`) is ignored; the client must connect to the correct **port** directly.
+
+The authentication rules below are the same for both implementations: they only depend on the endpoint (`/ws` or `/wsdata`), not on the port or the server framework.
+
+### Authentication domains
+
+When authentication is enabled, the two endpoints are **separate authentication domains**:
+
+| Endpoint | Authentication | Scope |
+|----------|----------------|-------|
+| `/ws` | WebUI HTTP session cookie, checked at handshake | WebUI terminal and machine stream |
+| `/wsdata` | `pwd=` on an ESP command sent on the socket, **per socket** | External tools: commands, G-code, V1 binary transfers |
+
+A WebUI session never authenticates `/wsdata`, and a `/wsdata` login never creates a WebUI session.
 
 ---
 
 ## 1. Terminal WebSocket — `/ws`, subprotocol `webui-v3`
+
+### Authentication
+
+When authentication is enabled, the handshake must carry a valid WebUI session cookie (`ESPSESSIONID=<sessionId>`, set by the HTTP login). The browser sends it automatically because the WebSocket uses the same host as the WebUI. Without a valid session, the server **rejects the handshake**: the connection is not opened and the already connected client is not affected.
+
+The socket is revoked when its session ends: on WebUI logout (`/login?DISCONNECT=YES` or `[ESP500]LOGOUT`) the server closes it immediately; on session expiry the server closes it when it receives the next frame from the client (the session of the handshake cookie is checked on every received frame; a `PING:<sessionId>` is answered `PING:0:<timeout>` before closing). A server may check more often (before each send, periodically); ESP3D-X does.
+
+When authentication is disabled, no cookie is needed.
 
 ### Text mode
 
@@ -37,20 +58,24 @@ Reserved messages between WebUI and ESP. Format: `<label>:<message>`
 
 - `currentID:<id>` — sent on connect; last used ID, becomes the active ID.
 - `activeID:<id>` — broadcast when a new client connects; clients without this ID should close.
-- `PING:<time left>:<time out>` — **when authentication is enabled**: response to client `PING:<sessionId>`.
-- `PONG:<server_millis>` — **when authentication is disabled** (or client sends bare `PING` without sessionId): firmware answers with monotonic millisecond value. Used as keepalive reply.
+- `PING:<time left>:<time out>` — **when authentication is enabled and the HTTP session timeout is not 0**: answer to `PING:<sessionId>`, for the session of the socket (the cookie of the handshake; the id after `PING:` is not used). The `PING:` is **read-only**: it does not restart the session, only HTTP requests do, so the WebUI "keep connected" dialog can show and the `[ESP510]HTTP=` timeout applies to an open page.
+- `PONG:<server_millis>` — every other case: authentication disabled, HTTP session timeout 0 (no expiry: never `PING:0:0`, the WebUI disconnects on a time left of 0), or bare `PING` without `:`. Monotonic millisecond value.
+- The server always answers a `PING`. The answers have no line ending. `<time left>`, `<time out>` and `<server_millis>` are in milliseconds.
 - `ERROR:<code>:<message>` — upload error; informs client to stop uploading when HTTP cancellation is not possible.
 - `NOTIFICATION:<message>` — forwards `[ESP600]` message to WebUI toast system.
 - `SENSOR: <value>[<unit>] <value2>[<unit2>] …` — sensor data (e.g. DHT22).
 
 **WebUI → ESP:**
 
-- `PING:<sessionId>` — **when authentication is enabled**: session id so ESP can respond with time left.
-- `PING:0` — optional keepalive **without authentication**; ESP answers `PONG:<server_millis>`.
+- `PING:<sessionId>` — heartbeat sent by the WebUI every 5 s, with or without authentication (`none` when there is no cookie). Never forwarded to the machine. A TEXT frame that starts with `PING` is the heartbeat; it must be sent alone in its frame.
+- ESP3D ignores any other TEXT on `/ws` (the WebUI sends commands over HTTP). ESP3D-X runs it as commands / G-code (see [differences](#esp3d--esp3d-x-differences)).
+
+The WebUI "keep connected" button sends `GET /command?PING=Yes`: any value is a ping, answered with an empty `200`, never forwarded to the machine. It restarts the HTTP session like any authenticated HTTP request.
 
 ### Keepalive / heartbeat
 
 - Clients should read TEXT frames from the server (`PONG:…`, `currentID`, stream lines, etc.).
+- Clients must answer WebSocket protocol **ping** frames with a **pong** (RFC 6455; browsers and standard libraries do it automatically). A server may close a client that stops answering pings, to free dead connections (see [Connections](#connections)).
 - On **ESP-IDF 5.4.x**, WebSocket `DATA` handlers may see `req->content_len == 0` while a TEXT frame is still pending; the firmware must use `httpd_ws_recv_frame()` to read it, otherwise client `PING` is never handled and heartbeats fail.
 
 ### Binary mode — machine stream (not V1)
@@ -75,13 +100,36 @@ This endpoint carries the **ESP3D WebSocket Protocol V1**: binary file-transfer 
 |----------|-------------|
 | Binary frames: status, upload, download, abort | Terminal WebSocket (`webui-v3`) |
 | Text channel on the same socket (ESP commands, listings) | HTTP upload / WebDAV |
-| Ordering, timeouts, capability probe | WebSocket session / cookie auth (future) |
+| Ordering, timeouts, capability probe | WebUI session cookie (used by `/ws` only) |
+| Authentication with `pwd=` on the text channel (when enabled) | |
 
 ### Authentication
 
-**V1 is specified for the no-WebSocket-auth case:** after connect, the client reads the welcome TEXT frame, then may send binary **SR** or text commands without tokens.
+**Authentication disabled:** after connect, the client reads the welcome TEXT frame, then may send binary **SR**, text commands or G-code without any extra step.
 
-Builds with `ESP3D_AUTHENTICATION_FEATURE` may expose `/wsdata` without the same checks as HTTP until a future revision documents the handshake. Simplest interop: **open socket → welcome → SR / SU / …** with no extra steps.
+**Authentication enabled:** every new connection starts as **guest**. A guest can only:
+- receive the welcome frame and authentication errors;
+- send ESP commands (`[ESPxxx]`), to authenticate.
+
+Everything else is refused until the client is authenticated:
+- TEXT that is not an ESP command (G-code, free text) and realtime commands (`?`, `!`, `~`, 0x18…): refused with a TEXT error `error: authentication required, use [ESP500] pwd=<password>`;
+- **every** binary opcode (`SR`, `SU`, `UP`, `EU`, `SD`, `PD`, `DE`, `CM`): refused with the status byte `L` (login required, see [Frame types](#frame-types)). The refusal happens **before** any change of transfer state, file system or machine;
+- machine / serial stream output and transfer data are **not sent** to a guest.
+
+**Login:** any ESP command carrying a valid `pwd=<user or admin password>` authenticates the socket. The recommended form is `[ESP500]`, because it answers the resulting level:
+
+```text
+[ESP500] pwd=<password>\n      →  user   (or admin)
+```
+
+- A wrong password returns an explicit error, and the socket keeps its current level.
+- `[ESP500]LOGOUT` sets the socket back to guest (answer `guest`).
+- The authentication only applies to the socket that sent the command (**per socket**), and lasts until it disconnects. A reconnection always starts as guest.
+- Passwords are sent in clear text, like the HTTP login.
+
+**Session lifetime:** the authentication lasts until disconnection, `[ESP500]LOGOUT`, or session expiry. The expiry delay is implementation-dependent: in ESP3D it is the `stream session timeout` setting (`[ESP510]STREAM=<minutes>`, 0 = no expiry, default), counted from the last frame (TEXT or BINARY) received from the client; on expiry the server sends `session expired`. Clients must be ready to receive `session expired`, `error: authentication required` or status `L` at any time, and then authenticate again.
+
+**Transfer and session:** a transfer belongs to the session of its socket. When the socket loses its authentication (`[ESP500]LOGOUT`, expiry) or disconnects, the server aborts the ongoing transfer at once: file closed, file system and transfer slot freed, no reply.
 
 ### Protocol version
 
@@ -92,17 +140,25 @@ V1 is identified explicitly when the server answers SR while idle: see [Capabili
 | Step | What it validates | Failure means |
 |------|-------------------|---------------|
 | **(1) WebSocket handshake** | TCP + HTTP upgrade to `/wsdata` with `esp3d-v1` negotiated | Wrong host/port, 404, subprotocol rejected — no data channel |
-| **(2) Status command SR → RS** | After socket open, send binary **SR** and receive **RS** within timeout | Endpoint open but no V1 binary handler — **do not infer V1 from handshake alone** |
+| **(2) Status command SR → RS** | After socket open (and login if authentication is enabled), send binary **SR** and receive **RS** within timeout | Endpoint open but no V1 binary handler — **do not infer V1 from handshake alone**. `RS` with `L` means login required, not missing V1 support |
+
+### Connections
+
+- `/wsdata` accepts **one client** at a time (ESP3D and ESP3D-X). A second client is refused with a TEXT error `error: another client is already connected`, then closed; the first client is not affected. The message is sent just before the close: a client that closes first may not see it, and must then treat the close itself as the refusal.
+- The authentication is kept **per socket**: a new connection never inherits or erases the level of another socket, and output is filtered per recipient.
+- Clients must answer WebSocket **ping** frames (RFC 6455). The server **may** close a client that misses several pings, so that a dead connection does not keep the slot. ESP3D does this, with a delay of about 15 s: after a network loss, a client may have to wait this delay before it can reconnect.
 
 ### On connect
 
-The server sends **one TEXT frame** first: a welcome line (`Welcome to ESP3D-X V…`). Clients must **read** it before assuming the next message is a command reply.
+The server sends **one** welcome TEXT frame first: `Welcome to <firmware> V<version>.\n`, or with authentication enabled `Welcome to <firmware> V<version>, please enter a command with credentials.\n`. `<firmware>` is the server firmware name (`ESP3D`, `ESP3D-X`) and `<version>` its version, for example `Welcome to ESP3D V3.1.4.\n`. Clients must **read** it before assuming the next message is a command reply, and must not parse it beyond the `Welcome` prefix. The welcome is not a proof of authentication.
 
 ### Text mode
 
-Used for ESP commands and G-code relay (e.g. `[ESP720]` list flash, `[ESP740]` list SD). Use **`json=yes`** for directory listings — one JSON object, faster and unambiguous. Plain-text listings end with `Total:…` / `Available:…` lines without a final `ok`.
+Used for ESP commands and G-code relay (e.g. `[ESP720]` list flash, `[ESP740]` list SD). Answers to TEXT commands and machine output are sent in **TEXT** frames; **BINARY** frames are only V1 frames. Every server TEXT frame is valid UTF-8 (browsers and most libraries close the connection on an invalid frame). A server never splits a multi-byte character across two frames: an incomplete sequence at the end of a frame is kept for the next frame. Bytes from the machine that are not valid UTF-8 are replaced by a substitute character; Both firmwares use `?`. Use **`json=yes`** for directory listings — one JSON object, faster and unambiguous. Plain-text listings end with `Total:…` / `Available:…` lines without a final `ok`.
 
-**Line termination:** client TEXT is accumulated until `\n` or `\r`. A frame without a line ending is received but does not run the command. Tools should send `[ESP720]…\n`.
+**Line termination:** client TEXT is accumulated until `\n` or `\r`; each one ends a line. A line may span several frames and one frame may carry several lines. A frame without a line ending is received but does not run the command yet (ESP3D: pending bytes without a line ending are processed after a short flush delay). Tools should send `[ESP720]…\n`.
+
+**Empty lines:** empty and whitespace-only lines (spaces, tabs, `\r`, `\n`) are dropped for every client: no answer, not forwarded to the machine, no refusal for a guest, not counted as activity. So `\r\n` is harmless.
 
 **Flash paths:** `[ESP720]` takes paths relative to the flash logical root; use `/` for root.
 
@@ -126,6 +182,20 @@ All frames share the same header:
 | `E` | 0x45 | error |
 | `B` | 0x42 | busy |
 | `A` | 0x41 | abort |
+| `L` | 0x4C | login required (authentication enabled, socket not authenticated) |
+
+**Unknown status byte:** a client must treat any status byte it does not know as an error. This keeps older clients safe when they receive `L`.
+
+**Guest replies** (authentication enabled, socket not authenticated), same frame layout as the normal replies:
+
+| Request | Reply |
+|---------|-------|
+| `SR` | `RS` with payload `L` only (1 byte, no version byte) |
+| `SU` | `US` with `L` |
+| `UP` | `PU` with `L` + packet_id (4B LE, `0xFFFFFFFF` if missing) |
+| `EU` | `UE` with `L` |
+| `SD` | `DS` with `L` |
+| `PD`, `DE`, `CM` | no reply, ignored |
 
 ---
 
@@ -152,6 +222,7 @@ Response to **SR**. First payload byte = transfer state:
 | `A` | 0x41 | abort |
 | `D` | 0x44 | download ongoing |
 | `U` | 0x55 | upload ongoing |
+| `L` | 0x4C | login required — payload is `L` only |
 
 **Idle (V1):** payload = `O` (0x4F) + `1` (0x01) — protocol version byte.
 ```
@@ -208,7 +279,7 @@ Clients should treat **PU** with length 1 and `E` only as legacy (pre-correlatio
 
 #### EU — End Upload (client → ESP) / UE — Upload End ACK (ESP → client)
 
-Standard end-of-transfer exchange. First byte of **UE** uses `O`/`E`/`B`/`A`.
+Standard end-of-transfer exchange. First byte of **UE** uses `O`/`E`/`B`/`A`/`L`.
 
 ---
 
@@ -266,10 +337,12 @@ Abort frame:
 Clients **must** assume no binary file-transfer support until check **(2)** succeeds, even if **(1)** succeeded.
 
 1. After WebSocket is open, consume the **mandatory welcome TEXT** frame.
-2. Send binary **SR** with empty payload (header only: `S`, `R`, length `0` LE).
-3. Wait for a binary response (recommended timeout: **2–5 s**).
-4. Interpretation:
+2. If authentication is enabled (or may be): send `[ESP500] pwd=<password>\n` and check that the answer is `user` or `admin`. A client that does not know whether authentication is enabled may skip this step and do it only when step 4 returns `L`.
+3. Send binary **SR** with empty payload (header only: `S`, `R`, length `0` LE).
+4. Wait for a binary response (recommended timeout: **2–5 s**).
+5. Interpretation:
    - No binary `RS` before timeout → **no binary support** (wrong endpoint/subprotocol or old firmware).
+   - `RS` with `L` → **login required**: authenticate (step 2), then send **SR** again. It is not a "no V1" answer.
    - Binary `RS` with non-empty payload → binary status channel present; first payload byte = transfer state.
    - Idle (`O`), payload ≥ 2 bytes: byte 1 = protocol version; value `1` = V1 as defined here.
    - Idle (`O`), payload 1 byte: legacy server — clients may still attempt V1 but explicit version byte is preferred.
@@ -282,6 +355,16 @@ Clients **must** assume no binary file-transfer support until check **(2)** succ
 - Path: `/wsdata` (distinct from `/ws`).
 - Subprotocol: negotiate `esp3d-v1`. Reject clients offering only `webui-v3` for this URI.
 - Send one TEXT welcome frame immediately after accept.
+
+**Authentication (when enabled) — required for every implementation:**
+
+1. Every new socket starts as guest; a reconnection never restores a previous authentication.
+2. Authentication is per socket; a socket never benefits from another socket's login, and `/ws` and `/wsdata` never share authentication.
+3. Any ESP command with a valid `pwd=` authenticates the socket; a wrong password returns an explicit error.
+4. Before handling TEXT that is not an ESP command, a realtime command or **any** binary opcode, check the socket level; refuse a guest **before** changing transfer state, file system or machine (TEXT error / status `L`).
+5. Never send machine / serial stream output or transfer data to a guest socket; check the recipient on every send / broadcast, not "at least one client is authenticated".
+6. When a socket loses its authentication (logout, expiry), abort its ongoing transfer at once (file closed, file system freed).
+7. When authentication is disabled, keep the behavior unchanged (no login, `SR` public).
 
 **Minimum V1 behavior:**
 
@@ -307,9 +390,20 @@ Other utilities: [`docs/guides/tools.md`](../guides/tools.md).
 
 ### Reference implementation
 
-- Server: `main/modules/websocket_server/esp3d_ws_data_service.cpp` / `.h`
+- ESP3D-X (ESP-IDF) server: `main/modules/websocket_server/esp3d_ws_data_service.cpp` / `.h`
 - Constants: `WS_OP_*`, `WS_STATUS_*`, `WS_BINARY_PROTOCOL_V1`
 - Packet size: `ESP3D_WS_TRANSFER_PACKET_SIZE`
+- ESP3D (Arduino) server: `esp3d/src/modules/websocket/websocket_server.cpp` / `.h`
+
+### ESP3D / ESP3D-X differences
+
+The protocol rules above are common. These points are implementation choices and may differ:
+
+| Topic | ESP3D (Arduino) | ESP3D-X (ESP-IDF) |
+|-------|-----------------|-------------------|
+| Ports | `/ws` on HTTP port + 1 (81), `/wsdata` on `ESP_WEBSOCKET_PORT` (8282) | `/ws` and `/wsdata` on the HTTP port (80) |
+| Dead connections | `/ws` and `/wsdata`: WebSocket ping every 5 s, closed after 2 missed pongs; telnet: TCP keepalive | TCP keepalive (httpd `keep_alive_*`), idle 10 s + 2 × 5 s |
+| `/ws` TEXT | Only `PING` is handled, other TEXT is ignored (the WebUI sends commands over HTTP) | Commands and G-code are run |
 
 ### Client note
 
@@ -318,3 +412,5 @@ The pendant's WebSocket **client** build targets text streaming to the CNC; it d
 ---
 
 *Document updated 2026-04-17 — merged from `websockets_protocol.md` and `esp3d_websocket_protocol_v1.md`*
+*Updated 2026-11-03 — authentication of `/ws` and `/wsdata`, status `L`, connection rules*
+*Updated 2026-11-29 — UTF-8 TEXT frames (no split character), transfer aborted when the socket loses its session, one `/wsdata` client on both firmwares, differences table*

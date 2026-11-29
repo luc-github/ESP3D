@@ -80,3 +80,10 @@ Printer/cnc responses are sent to the PC only when the port is opened by the PC.
 * `[ESP935]<ENABLE/DISABLE/CLOSE>` enable / disable (at next boot) / stop the client, `service/usb_cdc` setting in [ESP400], `USB_CDC_active` in esp3dcnf.ini
 * `LOG_OUTPUT_USB_CDC` sends the log to the same port, a warning is displayed at build time if the client is also enabled because log and responses are mixed
 * `LOG_USB_CDC_WAIT_MS` wait up to x ms at boot for the PC to open the port, to get the first log lines
+
+## Authentication of user clients
+
+With `AUTHENTICATION_FEATURE`, the user clients (telnet, websocket data, bluetooth, USB CDC, serial bridge) start as `guest` at each connection. A guest client can only send ESP3D commands: G-code, free text and realtime commands are refused with an error, and the printer/cnc output is not sent to it, until it authenticates with `pwd=` on an ESP3D command (`[ESP500] pwd=<password>` is the recommended one).
+USB CDC and serial bridge are locked only if the serial security setting (`ESP_SECURE_SERIAL`) is enabled. The serial / USB host link to the printer/cnc is not concerned.
+Only one client of each type is connected at a time, a second one is refused.
+See [authentication](authentication.md) for details.

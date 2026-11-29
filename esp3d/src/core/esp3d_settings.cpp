@@ -164,6 +164,7 @@
 #define DEFAULT_CALIBRATION_VALUE "0"
 #define DEFAULT_CALIBRATION_DONE "0"
 #define DEFAULT_SESSION_TIMEOUT "3"
+#define DEFAULT_STREAM_SESSION_TIMEOUT "0"
 
 // default string values
 #define DEFAULT_AP_SSID "ESP3D"
@@ -271,7 +272,8 @@ uint16_t ESP3DSettingsData[] = {ESP_RADIO_MODE,
                                 ESP_SERIAL_BRIDGE_BAUD,
                                 ESP_OUTPUT_CLIENT,
                                 ESP_USB_SERIAL_BAUD_RATE,
-                                ESP_USB_CDC_ON};
+                                ESP_USB_CDC_ON,
+                                ESP_STREAM_SESSION_TIMEOUT};
 #if defined(SD_DEVICE)
 const uint8_t SupportedSPIDivider[] = {1, 2, 4, 6, 8, 16, 32};
 const uint8_t SupportedSPIDividerSize =
@@ -296,6 +298,11 @@ bool ESP3DSettings::begin() {
     writeByte(ESP_STA_FALLBACK_RETRY, atoi(DEFAULT_STA_FALLBACK_RETRY));
   }
 #endif  // WIFI_FEATURE
+  // Settings saved by older builds have no value here yet (0xFF)
+  if (readByte(ESP_STREAM_SESSION_TIMEOUT) == 0xFF) {
+    writeByte(ESP_STREAM_SESSION_TIMEOUT,
+              atoi(DEFAULT_STREAM_SESSION_TIMEOUT));
+  }
   // get target FW
   ESP3DSettings::GetFirmwareTarget(true);
   ESP3DSettings::isVerboseBoot(true);
@@ -1077,6 +1084,10 @@ bool ESP3DSettings::isValidByteSetting(uint8_t value,
       // 0 means no timeout so it is ok to have 0
       return true;
       break;
+    case ESP_STREAM_SESSION_TIMEOUT:
+      // 0 means no timeout, 0xFF is an unset value of older builds
+      return value != 0xFF;
+      break;
 #ifdef ETH_FEATURE
     case ESP_ETH_STA_FALLBACK_MODE:
       if (value == ESP_NO_NETWORK
@@ -1184,6 +1195,7 @@ const ESP3DSettingDescription *ESP3DSettings::getSettingPtr(
     case ESP_TARGET_FW:
     case ESP_SD_MOUNT:
     case ESP_SESSION_TIMEOUT:
+    case ESP_STREAM_SESSION_TIMEOUT:
     case ESP_SD_CHECK_UPDATE_AT_BOOT:
     case ESP_SETUP:
     case ESP_FTP_ON:
@@ -1274,6 +1286,7 @@ const ESP3DSettingDescription *ESP3DSettings::getSettingPtr(
     case ESP_TARGET_FW:
     case ESP_SD_MOUNT:
     case ESP_SESSION_TIMEOUT:
+    case ESP_STREAM_SESSION_TIMEOUT:
     case ESP_SD_CHECK_UPDATE_AT_BOOT:
     case ESP_SETUP:
     case ESP_FTP_ON:
@@ -1423,6 +1436,9 @@ const ESP3DSettingDescription *ESP3DSettings::getSettingPtr(
       break;
     case ESP_SESSION_TIMEOUT:
       setting.default_val = DEFAULT_SESSION_TIMEOUT;
+      break;
+    case ESP_STREAM_SESSION_TIMEOUT:
+      setting.default_val = DEFAULT_STREAM_SESSION_TIMEOUT;
       break;
     case ESP_SD_CHECK_UPDATE_AT_BOOT:
       setting.default_val = DEFAULT_SD_CHECK_UPDATE_AT_BOOT;
