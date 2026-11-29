@@ -196,7 +196,6 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   tmpstr += ESP.getChipRevision();
   tmpstr += "-";
   tmpstr += ESP.getChipCores();
-  tmpstr += "@";
 #endif  // ARDUINO_ARCH_ESP32
   if (!dispatchIdValue(json, "FW arch", tmpstr.c_str(), target, requestId,
                        false)) {
