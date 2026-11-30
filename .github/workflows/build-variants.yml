@@ -1,0 +1,133 @@
+name: build-variants
+
+# Pull request (opened, reopened, ready for review), release tag: all variants.
+# Push on a branch: "light" variants only (3 complex variants, no Arduino),
+# this includes new commits on an open pull request.
+# Manual: selection below (Run workflow > "all" for a full run on a PR branch).
+# Variants are defined in tools/build_variants/variants.py
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+  push:
+    branches: ["**"]
+    tags: ["*"]
+  workflow_dispatch:
+    inputs:
+      selection:
+        description: "Variants: 'all', 'tag:<tag>', 'match:<regex>' or space separated names"
+        default: "all"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: select
+        env:
+          SELECTION: ${{ github.event.inputs.selection }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            args="--all"
+          elif [ "$EVENT" = "push" ]; then
+            case "$REF" in
+              refs/tags/*) args="--all" ;;
+              *) args="--tag light" ;;
+            esac
+          elif [ -z "$SELECTION" ] || [ "$SELECTION" = "all" ]; then
+            args="--all"
+          elif [ "${SELECTION#tag:}" != "$SELECTION" ]; then
+            args="--tag ${SELECTION#tag:}"
+          elif [ "${SELECTION#match:}" != "$SELECTION" ]; then
+            args="--match ${SELECTION#match:}"
+          else
+            args="$SELECTION"
+          fi
+          echo "matrix=$(python tools/build_variants/build_variants.py $args --json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJson(needs.list.outputs.matrix) }}
+    name: ${{ matrix.variant.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Same Docker image as on the development PC (tools/build_variants/docker),
+      # toolchains cached between runs (PlatformIO platforms, pinned Arduino)
+      - name: Cache toolchains
+        uses: actions/cache@v4
+        with:
+          path: |
+            .docker-cache/pio
+            .docker-cache/arduino
+          key: toolchains-${{ matrix.variant.tool }}-${{ hashFiles('platformio.ini', 'tools/build_variants/variants.py', 'tools/build_variants/docker/*') }}
+          restore-keys: toolchains-${{ matrix.variant.tool }}-
+
+      - name: Build
+        env:
+          ESP3D_DOCKER_CACHE: .docker-cache
+        run: python tools/build_variants/build_variants.py --docker ${{ matrix.variant.name }}
+      - name: Job summary
+        if: always()
+        run: cat build/docker/variants/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload report and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: variant-${{ matrix.variant.name }}
+          path: |
+            build/docker/variants/report.json
+            build/docker/variants/${{ matrix.variant.name }}/
+          retention-days: 14
+      - name: Fix cache ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" .docker-cache build || true
+
+  report:
+    needs: build
+    if: always() && needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          path: reports
+          pattern: variant-*
+      - name: Summary
+        id: summary
+        run: python tools/build_variants/build_variants.py --aggregate reports --summary-md "$GITHUB_STEP_SUMMARY"
+      - name: Upload size summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-variants-report
+          path: |
+            build/variants/size_summary.txt
+            build/variants/report.md
+            build/variants/report.json
+      - name: Notify
+        # release tags and the main branch only (not every branch push)
+        if: always() && (startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/3.1')
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: bash ./.github/ci/final-check.sh "$GITHUB_RUN_ID" "${{ steps.summary.outcome }}"
