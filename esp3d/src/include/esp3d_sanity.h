@@ -117,6 +117,11 @@
 #if (defined(BLUETOOTH_FEATURE) && !defined(ARDUINO_ARCH_ESP32)) || (defined(BLUETOOTH_FEATURE) && (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32C3)))  
 #error Bluetooth is only available for ESP32
 #endif
+// WiFi + Bluetooth stacks do not fit in internal RAM / standard app partition
+#if defined(BLUETOOTH_FEATURE) && defined(WIFI_FEATURE) && \
+    !defined(BOARD_HAS_PSRAM)
+#error Bluetooth with WiFi needs a board with PSRAM (BOARD_HAS_PSRAM)
+#endif
 
 /**************************
  * Ethernet
@@ -158,6 +163,13 @@
  * ***********************/
 #if defined(CAMERA_DEVICE) && defined(ARDUINO_ARCH_ESP8266)
 #error Camera is not available in ESP8266
+#endif
+
+/**************************
+ * Buzzer
+ * ***********************/
+#if defined(BUZZER_DEVICE) && !defined(ESP3D_BUZZER_PIN)
+#error BUZZER_DEVICE needs ESP3D_BUZZER_PIN to be defined
 #endif
 
 /**************************

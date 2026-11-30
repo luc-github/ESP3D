@@ -24,7 +24,12 @@
 
 #include "../include/esp3d_defines.h"
 
-#if defined __has_include
+#if defined(ESP3D_VARIANT_BUILD)
+// Build variant (tools/build_variants): generated copy of configuration.h,
+// found through the include path given by the build script
+#include "esp3d_variant_config.h"
+#define ESP3D_CODE_BASE "ESP3D"
+#elif defined __has_include
 #if __has_include("../../configuration.h")
 #include "../../configuration.h"
 #define ESP3D_CODE_BASE "ESP3D"
