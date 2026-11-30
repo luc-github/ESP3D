@@ -182,7 +182,7 @@ const char* help[] = {
     "[ESP901]<BAUD RATE> - display/set serial baud rate",
 #endif  // COMMUNICATION_PROTOCOL != SOCKET_SERIAL
 #if defined(USB_SERIAL_FEATURE)
-    "[ESP902]<BAUD RATE> - display/set USB Serial baud rate",
+    "[ESP902]<BAUD RATE> - display/set USB host (OTG) baud rate",
 #endif  // defined(USB_SERIAL_FEATURE)
 #ifdef BUZZER_DEVICE
     "[ESP910](ENABLE/DISABLE) - display/set buzzer state",
@@ -195,7 +195,7 @@ const char* help[] = {
     "[ESP935](ENABLE/DISABLE/CLOSE) - display/set native USB CDC state",
 #endif  // defined(USB_CDC_CLIENT_FEATURE)
 #if defined(USB_SERIAL_FEATURE)
-    "[ESP950]<SERIAL/USB> - display/set client output",
+    "[ESP950]<SERIAL/USB-OTG> - display/set printer output: serial (UART) or USB host (OTG)",
 #endif  // defined(USB_SERIAL_FEATURE)
 #if defined(ARDUINO_ARCH_ESP32) &&                             \
     (CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32S2 || \

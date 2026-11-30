@@ -30,10 +30,17 @@
 #include "../../core/esp3d_string.h"
 #include "../../include/esp3d_version.h"
 #include "telnet_server.h"
+#if defined(ARDUINO_ARCH_ESP32)
+#include <lwip/sockets.h>
+#endif  // ARDUINO_ARCH_ESP32
 
 Telnet_Server telnet_server;
 
 #define TIMEOUT_TELNET_FLUSH 1500
+// keepalive in seconds: dead client closed after idle + interval * count
+#define TELNET_KEEPALIVE_IDLE 10
+#define TELNET_KEEPALIVE_INTERVAL 5
+#define TELNET_KEEPALIVE_COUNT 2
 
 #if defined(AUTHENTICATION_FEATURE)
 #define TELNET_WELCOME_MESSAGE         \
@@ -61,6 +68,7 @@ bool Telnet_Server::isConnected() {
         _telnetClients.stop();
       }
       _telnetClients = _telnetserver->accept();
+      enableKeepAlive();
   #ifndef DISABLE_TELNET_WELCOME_MESSAGE
       // new client
       writeBytes((uint8_t *)TELNET_WELCOME_MESSAGE,
@@ -70,10 +78,35 @@ bool Telnet_Server::isConnected() {
     }
   }
   if (_telnetserver->hasClient()) {
-    // no free/disconnected spot so reject
-    _telnetserver->accept().stop();
+    // no free/disconnected spot so reject, dead connections are closed by
+    // TCP keepalive
+    WiFiClient refused = _telnetserver->accept();
+    const char *msg = "error: another client is already connected\r\n";
+    refused.write((const uint8_t *)msg, strlen(msg));
+    refused.stop();
   }
   return _telnetClients.connected();
+}
+
+// detect dead connection (client gone without closing) to free the slot
+void Telnet_Server::enableKeepAlive() {
+  if (!_telnetClients) {
+    return;
+  }
+#if defined(ARDUINO_ARCH_ESP32)
+  int enable = 1;
+  int idle = TELNET_KEEPALIVE_IDLE;
+  int interval = TELNET_KEEPALIVE_INTERVAL;
+  int count = TELNET_KEEPALIVE_COUNT;
+  _telnetClients.setSocketOption(SO_KEEPALIVE, (char *)&enable, sizeof(enable));
+  _telnetClients.setOption(TCP_KEEPIDLE, &idle);
+  _telnetClients.setOption(TCP_KEEPINTVL, &interval);
+  _telnetClients.setOption(TCP_KEEPCNT, &count);
+#endif  // ARDUINO_ARCH_ESP32
+#if defined(ARDUINO_ARCH_ESP8266)
+  _telnetClients.keepAlive(TELNET_KEEPALIVE_IDLE, TELNET_KEEPALIVE_INTERVAL,
+                           TELNET_KEEPALIVE_COUNT);
+#endif  // ARDUINO_ARCH_ESP8266
 }
 
 const char *Telnet_Server::clientIPAddress() {

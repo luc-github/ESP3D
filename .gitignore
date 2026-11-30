@@ -11,3 +11,5 @@ embedded/node_modules
 .vscode/arduino.json
 esp3d/myconfig.h
 __pycache__
+to_do/
+discussions-consensus/

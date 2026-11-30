@@ -1,3 +1,4 @@
+from os import remove
 from os.path import join, isfile
 import re
 Import("env")
@@ -35,3 +36,27 @@ if isfile(configuration_file):
 else:
     print("No configuration.h file found")
 print(env["LIBSOURCE_DIRS"])
+
+# log is development only: rename firmware to avoid deploying it
+log_enabled = False
+if isfile(configuration_file):
+    with open(configuration_file, 'r', encoding='utf-8') as fh:
+        for line in fh:
+            if re.search(r'^\s*#\s*define\s+ESP_LOG_FEATURE\b', line):
+                log_enabled = True
+                break
+build_flags = env.GetProjectOption("build_flags", "")
+if isinstance(build_flags, (list, tuple)):
+    build_flags = " ".join(build_flags)
+if re.search(r'-D\s*ESP_LOG_FEATURE\b', build_flags):
+    log_enabled = True
+if log_enabled:
+    print("ESP_LOG_FEATURE is enabled: firmware renamed firmware_DEBUG")
+    env.Replace(PROGNAME="firmware_DEBUG")
+# remove binaries of the other mode, so a stale one cannot be deployed
+stale_name = "firmware" if log_enabled else "firmware_DEBUG"
+for ext in (".bin", ".elf", ".map"):
+    stale_file = join(env.subst("$BUILD_DIR"), stale_name + ext)
+    if isfile(stale_file):
+        print("Remove stale", stale_file)
+        remove(stale_file)

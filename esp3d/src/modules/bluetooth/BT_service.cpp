@@ -69,6 +69,8 @@ static void my_spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *param) {
       sprintf(str, "%02X:%02X:%02X:%02X:%02X:%02X", addr[0], addr[1], addr[2],
               addr[3], addr[4], addr[5]);
       BTService::setClientAddress(str);
+      // new device starts as guest
+      bt_service.initAuthentication();
       String stmp = "BT Connected with ";
       stmp += str;
       esp3d_log("BT Connected with %s", str);
@@ -84,6 +86,7 @@ static void my_spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *param) {
                               ESP3DClientType::system,
                               ESP3DAuthenticationLevel::admin);
       BTService::setClientAddress("");
+      bt_service.initAuthentication();
       esp3d_log("BT Disconnected");
     } break;
     default:

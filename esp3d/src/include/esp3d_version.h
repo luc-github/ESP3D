@@ -22,7 +22,14 @@
 #define _VERSION_ESP3D_H
 
 // version and sources location
-#define FW_VERSION "3.1.3"
+#define FW_VERSION_NUMBER "3.1.4"
+// log is development only: show it in version to avoid deploying it
+// (configuration.h is included before this file by esp3d_config.h)
+#if defined(ESP_LOG_FEATURE)
+#define FW_VERSION FW_VERSION_NUMBER "-DEBUG"
+#else
+#define FW_VERSION FW_VERSION_NUMBER
+#endif  // ESP_LOG_FEATURE
 #define REPOSITORY "https://github.com/luc-github/ESP3D/tree/3.0"
 
 #endif  //_VERSION_ESP3D_H

@@ -74,9 +74,11 @@
 #define ESP_SERIAL_OUTPUT USE_SERIAL_0
 
 
-/* Optional Output 
- * Instead of Serial, you can use USB Serial
+/* Optional Output
+ * Instead of Serial, you can use USB Serial: ESP is USB host (OTG) and
+ * printer is connected to ESP USB port, output is selected by [ESP950]
  * USB_SERIAL_FEATURE on ESP32  S2/S3 Only
+ * Not compatible with USB_CDC_CLIENT_FEATURE
  */
 //#define USB_SERIAL_FEATURE
 

@@ -103,7 +103,11 @@ const char* ServboolKeysVal[] = {"Serial_Bridge_active", "AUTONOTIFICATION",
                                  "HTTP_active",          "TELNET_active",
                                  "WebSocket_active",     "WebDav_active",
                                  "CHECK_FOR_UPDATE",     "Active_buzzer",
-                                 "Active_Internet_time", "Radio_enabled"};
+                                 "Active_Internet_time", "Radio_enabled",
+#if defined(USB_CDC_CLIENT_FEATURE)
+                                 "USB_CDC_active",
+#endif  // USB_CDC_CLIENT_FEATURE
+};
 
 const uint16_t ServboolKeysPos[] = {ESP_SERIAL_BRIDGE_ON,
                                     ESP_AUTO_NOTIFICATION,
@@ -114,7 +118,11 @@ const uint16_t ServboolKeysPos[] = {ESP_SERIAL_BRIDGE_ON,
                                     ESP_SD_CHECK_UPDATE_AT_BOOT,
                                     ESP_BUZZER,
                                     ESP_INTERNET_TIME,
-                                    ESP_BOOT_RADIO_STATE};
+                                    ESP_BOOT_RADIO_STATE,
+#if defined(USB_CDC_CLIENT_FEATURE)
+                                    ESP_USB_CDC_ON,
+#endif  // USB_CDC_CLIENT_FEATURE
+};
 
 const char* SysboolKeysVal[] = {"Boot_verbose", "Secure_serial"};
 
@@ -123,9 +131,11 @@ const uint16_t SysboolKeysPos[] = {ESP_VERBOSE_BOOT, ESP_SECURE_SERIAL};
 const char* NetbyteKeysVal[] = {"AP_channel"};
 
 const uint16_t NetbyteKeysPos[] = {ESP_AP_CHANNEL};
-const char* ServbyteKeysVal[] = {"Session_timeout", "SD_SPEED"};
+const char* ServbyteKeysVal[] = {"Session_timeout", "SD_SPEED",
+                                 "Stream_session_timeout"};
 
-const uint16_t ServbyteKeysPos[] = {ESP_SESSION_TIMEOUT, ESP_SD_SPEED_DIV};
+const uint16_t ServbyteKeysPos[] = {ESP_SESSION_TIMEOUT, ESP_SD_SPEED_DIV,
+                                    ESP_STREAM_SESSION_TIMEOUT};
 
 bool processString(const char** keysval, const uint16_t* keypos,
                    const size_t size, const char* key, const char* value,

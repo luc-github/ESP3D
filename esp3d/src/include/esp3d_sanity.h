@@ -44,6 +44,8 @@
  * ***********************/
 
 #if defined(ESP_LOG_FEATURE)
+// always displayed: a log build must not be deployed
+#warning ESP_LOG_FEATURE is enabled: development build, do not deploy
 #if ESP_LOG_FEATURE == ESP_SERIAL_OUTPUT
 #if not defined(ESP_NO_SANITY_CHECK)
 #warning You use same serial for output and log
@@ -55,6 +57,11 @@
 #if (ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC) && !ARDUINO_USB_CDC_ON_BOOT
 #error LOG_OUTPUT_USB_CDC needs ARDUINO_USB_CDC_ON_BOOT=1 (native USB board)
 #endif  // ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC && !ARDUINO_USB_CDC_ON_BOOT
+#if (ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC) && defined(USB_CDC_CLIENT_FEATURE)
+#if not defined(ESP_NO_SANITY_CHECK)
+#warning You use same USB CDC port for client and log
+#endif  // ESP_NO_SANITY_CHECK
+#endif  // ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC && USB_CDC_CLIENT_FEATURE
 #endif  // ESP_LOG_FEATURE
 
 /**************************
@@ -99,7 +106,7 @@
 #error USB-CDC needs a native USB ESP32 (S2/S3/C3/C6) built with ARDUINO_USB_CDC_ON_BOOT=1
 #endif
 #if defined(USB_SERIAL_FEATURE)
-#error USB-CDC (device) and USB-Serial (host) cannot be used together
+#error USB-CDC (device) and USB-OTG (host, USB_SERIAL_FEATURE) cannot be used together
 #endif
 #endif
 

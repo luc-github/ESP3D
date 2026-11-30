@@ -2134,17 +2134,23 @@ archetype = "section"
 title = "[ESP500]"
 weight = 800
 +++
-Get authentication status
+Get authentication status / authenticate a stream client (Telnet, WebSocket data, Bluetooth, USB CDC, serial bridge) / logout
 
 ## Input
-`[ESP500] json=<no> pwd=<admin password>`
+`[ESP500] json=<no> pwd=<user or admin password>`
+`[ESP500]LOGOUT json=<no>`
+
+* LOGOUT
+the client is back to `guest`, the answer is the new level (`guest`). For a web request, the web session is closed too.
 
 * json=no
 the output format
 can be in JSON or plain text
 
-* pwd=<admin password>
-the admin password if authentication is enabled
+* pwd=<user or admin password>
+the user or admin password if authentication is enabled.
+On a stream client, the resulting level stays attached to the client until it disconnects, logs out or its session expires (see `[ESP510]`). With a wrong password, the command returns an error and the client keeps its current level.
+Any ESPXXX command with `pwd=` authenticates the client the same way, `[ESP500]` is the recommended one because it answers the resulting level.
 
 
 ## Output
@@ -2169,23 +2175,42 @@ the admin password if authentication is enabled
 admin
 ```
 
+- Wrong password, in json format
+
+```json
+{
+   "cmd":"500",
+   "status":"error",
+   "data":"Wrong password"
+}
+```
+
+ - plain text format
+
+```Text  
+Wrong password
+```
+
 +++
 archetype = "section"
 title = "[ESP510]"
 weight = 800
 +++
-Set/display session time out
+Set/display session time out, for web interface (HTTP) and for stream clients (Telnet, WebSocket data, Bluetooth, USB CDC, serial bridge)
 
 ## Input
-`[ESP510]<timeout> json=<no> pwd=<admin password>`
+`[ESP510]HTTP=<timeout> STREAM=<timeout> json=<no> pwd=<admin password>`
+`[ESP510]<timeout> json=<no> pwd=<admin password>` (HTTP timeout, for compatibility)
 
 * json=no
 the output format
 can be in JSON or plain text
 
-* timeout
-  * if timeout is empty, it will display current timeout (0~255 minutes), 0 means disable timeout
-  * if timeout is not empty, it will set the timeout
+* timeout (0 means disable timeout): HTTP 0~255 minutes, STREAM 0~254 minutes
+  * if no parameter, it will display both timeouts
+  * `HTTP=` web interface session timeout, default 3 minutes
+  * `STREAM=` stream client session timeout, default 0: after this delay without anything received from the client, it is back to `guest`
+  * `HTTP=` and `STREAM=` can be set together or alone
 
 * pwd=<admin password>
 the admin password if authentication is enabled
@@ -2199,18 +2224,18 @@ the admin password if authentication is enabled
 {
    "cmd":"510",
    "status":"ok",
-   "data":"10"
+   "data":{"HTTP":"3","STREAM":"0"}
 }
 ```
 
 * `cmd` Id of requested command, should be `510`
 * `status` status of command, should be `ok`
-* `data` content of response, here the current timeout
+* `data` content of response, here the current timeouts
 
  - plain text format
 
 ```Text
-10
+HTTP=3 STREAM=0
 ```
 
 +++
@@ -3175,6 +3200,64 @@ the admin password if authentication is enabled
 
 +++
 archetype = "section"
+title = "[ESP902]"
+weight = 800
++++
+Set USB host (OTG) baudrate, used when printer is connected to ESP USB port
+Only available on ESP32 S2/S3 built with `USB_SERIAL_FEATURE`, applied at next boot
+
+## Input
+`[ESP902]<baudrate> json=<no> pwd=<admin password>`
+
+* json=no
+the output format
+
+* baudrate
+  * if baudrate is empty, it will display current baudrate
+  * if baudrate is not empty, it will set the baudrate
+  currently only these baudrates are supported:
+    - 9600
+    - 19200
+    - 38400
+    - 57600
+    - 74880
+    - 115200
+    - 230400
+    - 250000
+    - 500000
+    - 921600
+    - 1000000
+    - 1958400
+    - 2000000
+
+* pwd=<admin password>
+the admin password if authentication is enabled
+
+
+## Output
+
+- In json format
+
+```json
+{
+   "cmd":"902",
+   "status":"ok",
+   "data":"115200"
+}
+```
+
+* `cmd` Id of requested command, should be `902`
+* `status` status of command, should be `ok`
+* `data` content of response, here the current baudrate
+
+ - plain text format
+
+```Text
+115200
+```
+
++++
+archetype = "section"
 title = "[ESP910]"
 weight = 800
 +++
@@ -3368,6 +3451,54 @@ the admin password if authentication is enabled
 
 ```Text
 ENABLED - Connected
+```
+
++++
+archetype = "section"
+title = "[ESP950]"
+weight = 800
++++
+Set printer output: serial (UART) or USB host (OTG, printer connected to ESP USB port)
+Only available on ESP32 S2/S3 built with `USB_SERIAL_FEATURE`, applied at next boot
+Not related to native USB CDC client ([ESP935])
+
+## Input
+`[ESP950]<output> json=<no> pwd=<admin password>`
+
+* json=no
+the output format
+
+* output
+  * if output is empty, it will display current output
+  * if output is not empty, it will set the output
+  currently only these outputs are supported:
+    - SERIAL
+    - USB-OTG (`USB` is still accepted as alias)
+
+* pwd=<admin password>
+the admin password if authentication is enabled
+
+
+## Output
+
+- In json format
+
+```json
+{
+   "cmd":"950",
+   "status":"ok",
+   "data":"SERIAL"
+}
+```
+
+* `cmd` Id of requested command, should be `950`
+* `status` status of command, should be `ok`
+* `data` content of response, here the current output
+
+ - plain text format
+
+```Text
+SERIAL
 ```
 
 +++

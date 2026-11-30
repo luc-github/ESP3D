@@ -204,7 +204,7 @@ void esp3d_log_init() {
                           (ESP_LOG_TX_PIN == -1) ? 1 : ESP_LOG_TX_PIN);
 #if ESP_LOG_RX_PIN != -1
   LOG_OUTPUT_SERIAL
-      .pins((ESP_LOG_TX_PIN == -1) ? 1 : ESP_LOG_TX_PIN, ESP_LOG_RX_PIN)
+      .pins((ESP_LOG_TX_PIN == -1) ? 1 : ESP_LOG_TX_PIN, ESP_LOG_RX_PIN);
 #endif  // ESP_LOG_RX_PIN != -1
 #endif  // ARDUINO_ARCH_ESP8266
 #if defined(ARDUINO_ARCH_ESP32)

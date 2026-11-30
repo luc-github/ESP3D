@@ -24,8 +24,9 @@
 #include "../esp3d_settings.h"
 
 #define COMMAND_ID 950
-// Get / Set Serial Output 
-//[ESP950]<SERIAL/USB> json=<no> pwd=<admin/user password>
+// Get / Set printer output: SERIAL = UART, USB-OTG = USB host (USB is legacy alias)
+// not related to native USB CDC client (ESP935)
+//[ESP950]<SERIAL/USB-OTG> json=<no> pwd=<admin/user password>
 void ESP3DCommands::ESP950(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -49,7 +50,7 @@ void ESP3DCommands::ESP950(int cmd_params_pos, ESP3DMessage* msg) {
   if (tmpstr.length() == 0) {
     uint8_t setting_mode = ESP3DSettings::readByte(ESP_OUTPUT_CLIENT);
     if (setting_mode == (uint8_t)ESP3DClientType::usb_serial) {
-      ok_msg = "USB";
+      ok_msg = "USB-OTG";
     } else {
       ok_msg = "SERIAL";
     }
@@ -60,8 +61,9 @@ void ESP3DCommands::ESP950(int cmd_params_pos, ESP3DMessage* msg) {
       return;
     }
 #endif  // AUTHENTICATION_FEATURE
-    if (tmpstr == "USB" || tmpstr == "SERIAL") {
-      if (!ESP3DSettings::writeByte(ESP_OUTPUT_CLIENT, tmpstr == "USB" ?  (uint8_t)ESP3DClientType::usb_serial:  (uint8_t)ESP3DClientType::serial)) {
+    bool isOtg = (tmpstr == "USB-OTG" || tmpstr == "USB");
+    if (isOtg || tmpstr == "SERIAL") {
+      if (!ESP3DSettings::writeByte(ESP_OUTPUT_CLIENT, isOtg ?  (uint8_t)ESP3DClientType::usb_serial:  (uint8_t)ESP3DClientType::serial)) {
         hasError = true;
         error_msg = "Set value failed";
       }

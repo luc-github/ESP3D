@@ -244,11 +244,12 @@ label can be: light/framesize/quality/contrast/brightness/saturation/gainceiling
     output is JSON or plain text according parameter   
     `[ESP450]json=<no> <pwd=admin/user>`
 
-* Get authentication level
-    `[ESP500] json=<no>`
+* Get authentication level / login for stream clients (telnet, WebSocket data, Bluetooth, USB CDC, serial bridge)
+    `[ESP500] json=<no> pwd=<user/admin password>`
+    `[ESP500]LOGOUT json=<no>`
 
-* Get/Set session timeout   
-    `[ESP510]<timeout in minutes> json=<no> pwd=<admin password>`
+* Get/Set session timeout (web interface / stream clients)   
+    `[ESP510]HTTP=<timeout in minutes> STREAM=<timeout in minutes> json=<no> pwd=<admin password>`
 
 * Change admin password    
     `[ESP550]<password> json=<no> pwd=<admin password>` 
@@ -308,6 +309,9 @@ label can be: light/framesize/quality/contrast/brightness/saturation/gainceiling
 * Get / Set Serial Baud Rate
     `[ESP901]<BAUD RATE> json=<no> pwd=<admin/user password>`
 
+* Get / Set USB host (OTG) Baud Rate
+    `[ESP902]<BAUD RATE> json=<no> pwd=<admin/user password>`
+
 * Get state / Set Enable / Disable buzzer   
     `[ESP910]<ENABLE/DISABLE> json=<no> pwd=<admin/user password>`
 
@@ -320,6 +324,9 @@ label can be: light/framesize/quality/contrast/brightness/saturation/gainceiling
 
 * Get state / Set Enable / Disable / Close native USB CDC client
     `[ESP935]<ENABLE/DISABLE/CLOSE> json=<no> pwd=<admin password>`
+
+* Get / Set printer output: serial (UART) or USB host (OTG)
+    `[ESP950]<SERIAL/USB-OTG> json=<no> pwd=<admin/user password>`
 
 * Set quiet boot if strapping pin is High   
     `[ESP999]QUIETBOOT pwd=<admin/user password>`

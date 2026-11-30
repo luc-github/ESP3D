@@ -112,6 +112,14 @@ ESP3DCommands::ESP3DCommands() {
 #if COMMUNICATION_PROTOCOL == SOCKET_SERIAL
   _output_client = ESP3DClientType::socket_serial;
 #endif  //
+#if defined(AUTHENTICATION_FEATURE)
+  _streamSessionTimeout = 0;
+  _streamSessionTimeoutLoaded = false;
+  for (uint8_t i = 0; i < STREAM_CLIENTS_COUNT; i++) {
+    _streamLastActivity[i] = 0;
+    _streamLoggedIn[i] = false;
+  }
+#endif  // AUTHENTICATION_FEATURE
 }
 
 ESP3DCommands::~ESP3DCommands() {}
@@ -354,46 +362,21 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
                             msg->origin == ESP3DClientType::usb_serial ||
                             msg->origin == ESP3DClientType::usb_cdc ||
                             msg->origin == ESP3DClientType::bluetooth)) {
-    msg->authentication_level =
+    ESP3DAuthenticationLevel level =
         AuthenticationService::getAuthenticatedLevel(pwd.c_str(), msg);
-    // update authentication level for current client
-    switch (msg->origin) {
-      case ESP3DClientType::serial:
-        esp3d_serial_service.setAuthentication(msg->authentication_level);
-        break;
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-      case ESP3DClientType::serial_bridge:
-        serial_bridge_service.setAuthentication(msg->authentication_level);
-        break;
-#endif  // ESP_SERIAL_BRIDGE_OUTPUT
-#if defined(USB_SERIAL_FEATURE)
-      case ESP3DClientType::usb_serial:
-        esp3d_usb_serial_service.setAuthentication(msg->authentication_level);
-        break;
-#endif  // USB_SERIAL_FEATURE
-#if defined(USB_CDC_CLIENT_FEATURE)
-      case ESP3DClientType::usb_cdc:
-        esp3d_usb_cdc_service.setAuthentication(msg->authentication_level);
-        break;
-#endif  // USB_CDC_CLIENT_FEATURE
-#if defined(TELNET_FEATURE)
-      case ESP3DClientType::telnet:
-        telnet_server.setAuthentication(msg->authentication_level);
-        break;
-#endif  // TELNET_FEATURE
-#if defined(WS_DATA_FEATURE)
-      case ESP3DClientType::websocket:
-        websocket_data_server.setAuthentication(msg->authentication_level);
-        break;
-#endif  // WS_DATA_FEATURE
-#ifdef BLUETOOTH_FEATURE
-      case ESP3DClientType::bluetooth:
-        bt_service.setAuthentication(msg->authentication_level);
-        break;
-#endif  // BLUETOOTH_FEATURE
-      default:
-        break;
+    // wrong password: explicit error, the client keeps its current level
+    if (level == ESP3DAuthenticationLevel::guest) {
+      bool json = hasTag(msg, cmd_params_pos, "json");
+      msg->target = msg->origin;
+      msg->origin = ESP3DClientType::command;
+      if (!dispatchAnswer(msg, cmd, json, true, "Wrong password")) {
+        esp3d_log_e("Error sending response to clients");
+      }
+      return;
     }
+    msg->authentication_level = level;
+    // update authentication level for current client
+    setClientAuthentication(msg->origin, level);
   }
 
 #endif  // AUTHENTICATION_FEATURE
@@ -1090,6 +1073,207 @@ bool ESP3DCommands::dispatchAuthenticationError(ESP3DMessage *msg, uint cmdid,
   return dispatch(msg, tmpstr.c_str());
 }
 
+bool ESP3DCommands::isStreamClient(ESP3DClientType client) {
+  return client == ESP3DClientType::telnet ||
+         client == ESP3DClientType::websocket ||
+         client == ESP3DClientType::bluetooth ||
+         client == ESP3DClientType::usb_cdc ||
+         client == ESP3DClientType::serial_bridge;
+}
+
+// update authentication level of the client service
+void ESP3DCommands::setClientAuthentication(ESP3DClientType client,
+                                            ESP3DAuthenticationLevel level) {
+#if defined(AUTHENTICATION_FEATURE)
+  switch (client) {
+    case ESP3DClientType::serial:
+      esp3d_serial_service.setAuthentication(level);
+      break;
+#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
+    case ESP3DClientType::serial_bridge:
+      serial_bridge_service.setAuthentication(level);
+      break;
+#endif  // ESP_SERIAL_BRIDGE_OUTPUT
+#if defined(USB_SERIAL_FEATURE)
+    case ESP3DClientType::usb_serial:
+      esp3d_usb_serial_service.setAuthentication(level);
+      break;
+#endif  // USB_SERIAL_FEATURE
+#if defined(USB_CDC_CLIENT_FEATURE)
+    case ESP3DClientType::usb_cdc:
+      esp3d_usb_cdc_service.setAuthentication(level);
+      break;
+#endif  // USB_CDC_CLIENT_FEATURE
+#if defined(TELNET_FEATURE)
+    case ESP3DClientType::telnet:
+      telnet_server.setAuthentication(level);
+      break;
+#endif  // TELNET_FEATURE
+#if defined(WS_DATA_FEATURE)
+    case ESP3DClientType::websocket:
+      websocket_data_server.setAuthentication(level);
+      // a transfer belongs to the session: logout or expiry aborts it
+      if (level == ESP3DAuthenticationLevel::guest) {
+        websocket_data_server.closeTransfer();
+      }
+      break;
+#endif  // WS_DATA_FEATURE
+#ifdef BLUETOOTH_FEATURE
+    case ESP3DClientType::bluetooth:
+      bt_service.setAuthentication(level);
+      break;
+#endif  // BLUETOOTH_FEATURE
+    default:
+      break;
+  }
+  int8_t index = streamClientIndex(client);
+  if (index >= 0) {
+    _streamLoggedIn[index] = (level == ESP3DAuthenticationLevel::user ||
+                              level == ESP3DAuthenticationLevel::admin);
+    _streamLastActivity[index] = millis();
+  }
+#else
+  (void)client;
+  (void)level;
+#endif  // AUTHENTICATION_FEATURE
+}
+
+#if defined(AUTHENTICATION_FEATURE)
+int8_t ESP3DCommands::streamClientIndex(ESP3DClientType client) {
+  switch (client) {
+    case ESP3DClientType::telnet:
+      return 0;
+    case ESP3DClientType::websocket:
+      return 1;
+    case ESP3DClientType::bluetooth:
+      return 2;
+    case ESP3DClientType::usb_cdc:
+      return 3;
+    case ESP3DClientType::serial_bridge:
+      return 4;
+    default:
+      return -1;
+  }
+}
+
+uint32_t ESP3DCommands::getStreamSessionTimeout() {
+  // read once, then updated by setStreamSessionTimeout()
+  if (!_streamSessionTimeoutLoaded) {
+    _streamSessionTimeout =
+        1000 * 60 * ESP3DSettings::readByte(ESP_STREAM_SESSION_TIMEOUT);
+    _streamSessionTimeoutLoaded = true;
+  }
+  return _streamSessionTimeout;
+}
+#endif  // AUTHENTICATION_FEATURE
+
+void ESP3DCommands::setStreamSessionTimeout(uint8_t minutes) {
+#if defined(AUTHENTICATION_FEATURE)
+  _streamSessionTimeout = 1000 * 60 * (uint32_t)minutes;
+  _streamSessionTimeoutLoaded = true;
+#else
+  (void)minutes;
+#endif  // AUTHENTICATION_FEATURE
+}
+
+void ESP3DCommands::touchStreamClient(ESP3DClientType client) {
+#if defined(AUTHENTICATION_FEATURE)
+  int8_t index = streamClientIndex(client);
+  if (index >= 0) {
+    _streamLastActivity[index] = millis();
+  }
+#else
+  (void)client;
+#endif  // AUTHENTICATION_FEATURE
+}
+
+// true if the session of the stream client just expired: it is back to guest
+bool ESP3DCommands::checkStreamSessionExpiry(ESP3DClientType client) {
+#if defined(AUTHENTICATION_FEATURE)
+  int8_t index = streamClientIndex(client);
+  if (index < 0 || !_streamLoggedIn[index]) {
+    return false;
+  }
+  uint32_t timeout = getStreamSessionTimeout();
+  if (timeout == 0 || (millis() - _streamLastActivity[index]) <= timeout) {
+    return false;
+  }
+  // client disconnected meanwhile: service is already back to guest
+  bool wasGuest =
+      getClientAuthentication(client) == ESP3DAuthenticationLevel::guest;
+  setClientAuthentication(client, ESP3DAuthenticationLevel::guest);
+  // unsecured local link (serial security off) stays admin: nothing expired
+  if (wasGuest ||
+      getClientAuthentication(client) != ESP3DAuthenticationLevel::guest) {
+    return false;
+  }
+  esp3d_log("Stream client %d: session expired", static_cast<uint8_t>(client));
+  dispatch("session expired", client, no_id, ESP3DMessageType::unique,
+           ESP3DClientType::command, ESP3DAuthenticationLevel::guest);
+  return true;
+#else
+  (void)client;
+  return false;
+#endif  // AUTHENTICATION_FEATURE
+}
+
+// true if the stream client is connected but not authenticated
+bool ESP3DCommands::isGuestClient(ESP3DClientType client) {
+#if defined(AUTHENTICATION_FEATURE)
+  checkStreamSessionExpiry(client);
+  return getClientAuthentication(client) == ESP3DAuthenticationLevel::guest;
+#else
+  (void)client;
+  return false;
+#endif  // AUTHENTICATION_FEATURE
+}
+
+#if defined(AUTHENTICATION_FEATURE)
+// effective authentication level of the stream client service
+ESP3DAuthenticationLevel ESP3DCommands::getClientAuthentication(
+    ESP3DClientType client) {
+  ESP3DAuthenticationLevel level = ESP3DAuthenticationLevel::admin;
+  switch (client) {
+    case ESP3DClientType::serial:
+      level = esp3d_serial_service.getAuthentication();
+      break;
+#if defined(USB_SERIAL_FEATURE)
+    case ESP3DClientType::usb_serial:
+      level = esp3d_usb_serial_service.getAuthentication();
+      break;
+#endif  // USB_SERIAL_FEATURE
+#if defined(TELNET_FEATURE)
+    case ESP3DClientType::telnet:
+      level = telnet_server.getAuthentication();
+      break;
+#endif  // TELNET_FEATURE
+#if defined(WS_DATA_FEATURE)
+    case ESP3DClientType::websocket:
+      level = websocket_data_server.getAuthentication();
+      break;
+#endif  // WS_DATA_FEATURE
+#if defined(BLUETOOTH_FEATURE)
+    case ESP3DClientType::bluetooth:
+      level = bt_service.getAuthentication();
+      break;
+#endif  // BLUETOOTH_FEATURE
+#if defined(USB_CDC_CLIENT_FEATURE)
+    case ESP3DClientType::usb_cdc:
+      level = esp3d_usb_cdc_service.getAuthentication();
+      break;
+#endif  // USB_CDC_CLIENT_FEATURE
+#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
+    case ESP3DClientType::serial_bridge:
+      level = serial_bridge_service.getAuthentication();
+      break;
+#endif  // ESP_SERIAL_BRIDGE_OUTPUT
+    default:
+      break;
+  }
+  return level;
+}
+#endif  // AUTHENTICATION_FEATURE
+
 bool ESP3DCommands::dispatchAnswer(ESP3DMessage *msg, uint cmdid, bool json,
                                    bool hasError, const char *answerMsg) {
   String tmpstr;
@@ -1199,6 +1383,16 @@ void ESP3DCommands::process(ESP3DMessage *msg) {
     esp3d_log_e("no msg");
     return;
   }
+#if defined(AUTHENTICATION_FEATURE)
+  // anything received from a stream client is activity
+  if (isStreamClient(msg->origin)) {
+    if (checkStreamSessionExpiry(msg->origin)) {
+      // effective level: unsecured serial links stay admin
+      msg->authentication_level = getClientAuthentication(msg->origin);
+    }
+    touchStreamClient(msg->origin);
+  }
+#endif  // AUTHENTICATION_FEATURE
   esp3d_log("Processing message %d", msg->size);
   if (is_esp_command(msg->data, msg->size)) {
     esp3d_log("Detected ESP command");
@@ -1238,6 +1432,30 @@ void ESP3DCommands::process(ESP3DMessage *msg) {
       return;
     }
     lastIsESP3D = false;
+#if defined(AUTHENTICATION_FEATURE)
+    // a guest stream client can only send ESP commands to authenticate
+    if (isStreamClient(msg->origin) &&
+        msg->authentication_level == ESP3DAuthenticationLevel::guest) {
+      bool isEmpty = true;
+      for (size_t i = 0; i < msg->size && isEmpty; i++) {
+        if (!std::isspace(static_cast<unsigned char>(msg->data[i]))) {
+          isEmpty = false;
+        }
+      }
+      if (isEmpty) {
+        esp3d_message_manager.deleteMsg(msg);
+        return;
+      }
+      esp3d_log_e("Guest client %d: message refused",
+                  static_cast<uint8_t>(msg->origin));
+      msg->target = msg->origin;
+      msg->origin = ESP3DClientType::command;
+      msg->type = ESP3DMessageType::unique;
+      dispatch(msg, "error: authentication required, use [ESP500] "
+                    "pwd=<password>");
+      return;
+    }
+#endif  // AUTHENTICATION_FEATURE
     esp3d_log("Dispatch message: %s", msg->data);
     dispatch(msg);
   }
@@ -1632,7 +1850,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
 #endif  // COMMUNICATION_PROTOCOL == SOCKET_SERIAL
 
 #if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-      if (msg->origin != ESP3DClientType::serial_bridge) {
+      if (msg->origin != ESP3DClientType::serial_bridge &&
+          !isGuestClient(ESP3DClientType::serial_bridge)) {
         if (msg->target == ESP3DClientType::all_clients) {
           // become the reference message
           msg->target = ESP3DClientType::serial_bridge;
@@ -1651,7 +1870,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
 
 #if defined(USB_CDC_CLIENT_FEATURE)
       if (msg->origin != ESP3DClientType::usb_cdc &&
-          esp3d_usb_cdc_service.isConnected()) {
+          esp3d_usb_cdc_service.isConnected() &&
+          !isGuestClient(ESP3DClientType::usb_cdc)) {
         if (msg->target == ESP3DClientType::all_clients) {
           // become the reference message
           msg->target = ESP3DClientType::usb_cdc;
@@ -1670,7 +1890,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
 
 #ifdef BLUETOOTH_FEATURE
       if (msg->origin != ESP3DClientType::bluetooth &&
-          bt_service.isConnected()) {
+          bt_service.isConnected() &&
+          !isGuestClient(ESP3DClientType::bluetooth)) {
         if (msg->target == ESP3DClientType::all_clients) {
           // become the reference message
           msg->target = ESP3DClientType::bluetooth;
@@ -1689,7 +1910,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
 
 #ifdef TELNET_FEATURE
       if (msg->origin != ESP3DClientType::telnet &&
-          telnet_server.isConnected()) {
+          telnet_server.isConnected() &&
+          !isGuestClient(ESP3DClientType::telnet)) {
         if (msg->target == ESP3DClientType::all_clients) {
           // become the reference message
           msg->target = ESP3DClientType::telnet;
@@ -1734,7 +1956,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
 
 #ifdef WS_DATA_FEATURE
       if (msg->origin != ESP3DClientType::websocket &&
-          websocket_data_server.isConnected()) {
+          websocket_data_server.isConnected() &&
+          !isGuestClient(ESP3DClientType::websocket)) {
         if (msg->target == ESP3DClientType::all_clients) {
           // become the reference message
           msg->target = ESP3DClientType::websocket;

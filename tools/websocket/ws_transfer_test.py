@@ -82,9 +82,11 @@ S_BUSY  = ord('B')
 S_ABORT = ord('A')
 S_UPLOAD = ord('U')
 S_DLOAD  = ord('D')
+S_LOGIN  = ord('L')  # login required (authentication enabled, not logged in)
 
 STATUS_NAMES = {S_OK: "OK", S_ERROR: "ERROR", S_BUSY: "BUSY",
-                S_ABORT: "ABORT", S_UPLOAD: "UPLOADING", S_DLOAD: "DOWNLOADING"}
+                S_ABORT: "ABORT", S_UPLOAD: "UPLOADING", S_DLOAD: "DOWNLOADING",
+                S_LOGIN: "LOGIN REQUIRED"}
 
 DEFAULT_BINARY_PROBE_TIMEOUT = 3.0
 
@@ -100,6 +102,32 @@ def print_handshake_ok(host: str, port: int, welcome_line: str) -> None:
     print(f"      Welcome TEXT: {disp}")
 
 
+async def open_session(ws, host: str, port: int, pwd: str | None) -> None:
+    """Read welcome TEXT line(s), then login with [ESP500] pwd= if a password is given.
+    The server may send several welcome lines (e.g. 'authentication required')."""
+    first = await asyncio.wait_for(ws.recv(), timeout=5.0)
+    welcome = [first.strip() if isinstance(first, str) else str(first)]
+    while True:
+        try:
+            extra = await asyncio.wait_for(ws.recv(), timeout=0.5)
+        except asyncio.TimeoutError:
+            break
+        if isinstance(extra, str):
+            welcome.append(extra.strip())
+    print_handshake_ok(host, port, " | ".join(w for w in welcome if w))
+    if not pwd:
+        return
+    await ws.send(f"[ESP500] pwd={pwd}\n")
+    lines = await recv_text_responses(
+        ws, timeout=5.0, end_marker="admin",
+        stop_lines=("user", "guest", "wrong password"))
+    level = lines[-1].lower() if lines else ""
+    if level not in ("user", "admin"):
+        raise WsTransferError(
+            f"Login failed: {lines[-1] if lines else 'no answer to [ESP500]'}")
+    print(f"      Login: OK — {level}")
+
+
 def print_status_probe_line(summary: str) -> None:
     """(2) Application probe: SR → RS (ESP3D WebSocket Protocol V1)."""
     print(f"  (2) Status command (SR→RS): {summary}")
@@ -110,6 +138,7 @@ BINARY_ACK_STATUS_REASON = {
     S_ERROR: "rejected — file may be missing, path invalid, or I/O error",
     S_BUSY: "rejected — another transfer is already in progress",
     S_ABORT: "rejected — transfer aborted",
+    S_LOGIN: "rejected — login required (use --pwd)",
 }
 
 
@@ -321,10 +350,25 @@ def interpret_rs(op: str, payload: bytes) -> dict:
         else:
             d["protocol_version"] = 1
             d["v1_announced"] = False
-    if st in (S_UPLOAD, S_DLOAD) and len(payload) >= 13:
-        d["total"] = struct.unpack_from("<I", payload, 1)[0]
-        d["done"] = struct.unpack_from("<I", payload, 5)[0]
-        d["last_id"] = struct.unpack_from("<I", payload, 9)[0]
+    if st in (S_UPLOAD, S_DLOAD):
+        # state | path_len | path | name_len | name | total | done | last_id
+        pos = 1
+        if len(payload) >= pos + 1:
+            path_len = payload[pos]
+            pos += 1
+            path = payload[pos:pos + path_len]
+            pos += path_len
+            if len(payload) >= pos + 1:
+                name_len = payload[pos]
+                pos += 1
+                name = payload[pos:pos + name_len]
+                pos += name_len
+                if len(payload) >= pos + 12:
+                    d["path"] = path.decode("utf-8", "replace")
+                    d["name"] = name.decode("utf-8", "replace")
+                    d["total"] = struct.unpack_from("<I", payload, pos)[0]
+                    d["done"] = struct.unpack_from("<I", payload, pos + 4)[0]
+                    d["last_id"] = struct.unpack_from("<I", payload, pos + 8)[0]
     return d
 
 
@@ -361,7 +405,10 @@ def format_rs_summary(info: dict) -> str:
         done = info["done"]
         last_id = info["last_id"]
         pct = done * 100 // total if total else 0
+        parts.append(f"{info['path']}/{info['name']}")
         parts.append(f"{done}/{total} bytes ({pct}%), last packet={last_id}")
+    if st == S_LOGIN:
+        parts.append("[authentication enabled: use --pwd]")
     if st == S_OK:
         if info.get("v1_announced"):
             parts.append(f"[ESP3D WS Protocol V1, version byte={info['protocol_version']}]")
@@ -373,6 +420,8 @@ def format_rs_summary(info: dict) -> str:
 async def ensure_binary_file_transfer(ws, binary_timeout: float) -> dict:
     """Require SR/RS success before upload/download. Raises WsTransferError."""
     info = await exchange_sr_rs(ws, timeout=binary_timeout)
+    if info.get("state_byte") == S_LOGIN:
+        raise WsTransferError("Login required: authentication is enabled, use --pwd")
     if info["binary_capable"]:
         return info
     if info.get("timeout"):
@@ -674,22 +723,19 @@ def file_md5(path: str) -> str:
     return h.hexdigest()
 
 
-async def run_list(host, port, path, *, text_mode: bool, raw_json: bool):
+async def run_list(host, port, path, *, text_mode: bool, raw_json: bool,
+                   pwd: str | None = None):
     url = data_ws_url(host, port)
     async with websockets.connect(url, subprotocols=[SUBPROTOCOL]) as ws:
-        welcome = await asyncio.wait_for(ws.recv(), timeout=5.0)
-        w = welcome.strip() if isinstance(welcome, str) else str(welcome)
-        print_handshake_ok(host, port, w)
+        await open_session(ws, host, port, pwd)
         print("  (list uses TEXT [ESP720]/[ESP740] only; no SR/RS probe)")
         await list_files(ws, path, text_mode=text_mode, raw_json=raw_json)
 
 
-async def run_status(host, port, binary_timeout: float):
+async def run_status(host, port, binary_timeout: float, pwd: str | None = None):
     url = data_ws_url(host, port)
     async with websockets.connect(url, subprotocols=[SUBPROTOCOL]) as ws:
-        welcome = await asyncio.wait_for(ws.recv(), timeout=5.0)
-        w = welcome.strip() if isinstance(welcome, str) else str(welcome)
-        print_handshake_ok(host, port, w)
+        await open_session(ws, host, port, pwd)
         info = await exchange_sr_rs(ws, timeout=binary_timeout)
         print_status_probe_line(format_rs_summary(info))
         if info.get("binary_capable"):
@@ -699,12 +745,10 @@ async def run_status(host, port, binary_timeout: float):
 
 
 async def run_upload(host, port, local_path, remote_dir, *, binary_timeout: float = DEFAULT_BINARY_PROBE_TIMEOUT,
-                     skip_binary_check: bool = False):
+                     skip_binary_check: bool = False, pwd: str | None = None):
     url = data_ws_url(host, port)
     async with websockets.connect(url, subprotocols=[SUBPROTOCOL]) as ws:
-        welcome = await asyncio.wait_for(ws.recv(), timeout=5.0)
-        w = welcome.strip() if isinstance(welcome, str) else str(welcome)
-        print_handshake_ok(host, port, w)
+        await open_session(ws, host, port, pwd)
         if not skip_binary_check:
             probe = await ensure_binary_file_transfer(ws, binary_timeout)
             print_status_probe_line(format_rs_summary(probe))
@@ -713,16 +757,14 @@ async def run_upload(host, port, local_path, remote_dir, *, binary_timeout: floa
 
 async def run_download(host, port, remote_dir, remote_name, local_path=None, *,
                        binary_timeout: float = DEFAULT_BINARY_PROBE_TIMEOUT,
-                       skip_binary_check: bool = False):
+                       skip_binary_check: bool = False, pwd: str | None = None):
     """If local_path is omitted, save in the current directory using remote_name (basename)."""
     used_default_name = local_path is None
     if local_path is None:
         local_path = os.path.basename(remote_name)
     url = data_ws_url(host, port)
     async with websockets.connect(url, subprotocols=[SUBPROTOCOL]) as ws:
-        welcome = await asyncio.wait_for(ws.recv(), timeout=5.0)
-        w = welcome.strip() if isinstance(welcome, str) else str(welcome)
-        print_handshake_ok(host, port, w)
+        await open_session(ws, host, port, pwd)
         if used_default_name:
             print(f"  → local file: {os.path.abspath(local_path)}")
         if not skip_binary_check:
@@ -732,16 +774,14 @@ async def run_download(host, port, remote_dir, remote_name, local_path=None, *,
 
 
 async def run_roundtrip(host, port, local_path, remote_dir, *, binary_timeout: float = DEFAULT_BINARY_PROBE_TIMEOUT,
-                        skip_binary_check: bool = False):
+                        skip_binary_check: bool = False, pwd: str | None = None):
     """Upload a file, download it back, compare MD5."""
     filename = os.path.basename(local_path)
     received_path = local_path + ".received"
     url = data_ws_url(host, port)
 
     async with websockets.connect(url, subprotocols=[SUBPROTOCOL]) as ws:
-        welcome = await asyncio.wait_for(ws.recv(), timeout=5.0)
-        w = welcome.strip() if isinstance(welcome, str) else str(welcome)
-        print_handshake_ok(host, port, w)
+        await open_session(ws, host, port, pwd)
         if not skip_binary_check:
             probe = await ensure_binary_file_transfer(ws, binary_timeout)
             print_status_probe_line(format_rs_summary(probe))
@@ -783,6 +823,12 @@ def main():
     )
     parser.add_argument("--host", default="192.168.1.100", help="ESP IP address")
     parser.add_argument("--port", type=int, default=8282, help="WebSocket port")
+    parser.add_argument(
+        "--pwd",
+        default=None,
+        help="User or admin password, sent with [ESP500] pwd= after the welcome "
+             "(needed when authentication is enabled)",
+    )
     parser.add_argument(
         "--binary-timeout",
         type=float,
@@ -837,15 +883,17 @@ def main():
     args = parser.parse_args()
 
     if args.cmd == "status":
-        asyncio.run(run_status(args.host, args.port, args.binary_timeout))
+        _run_async(run_status(args.host, args.port, args.binary_timeout,
+                              pwd=args.pwd))
     elif args.cmd == "list":
-        asyncio.run(
+        _run_async(
             run_list(
                 args.host,
                 args.port,
                 args.path,
                 text_mode=args.text,
                 raw_json=args.raw_json,
+                pwd=args.pwd,
             )
         )
     elif args.cmd == "upload":
@@ -857,6 +905,7 @@ def main():
                 args.remote_dir,
                 binary_timeout=args.binary_timeout,
                 skip_binary_check=args.skip_binary_check,
+                pwd=args.pwd,
             )
         )
     elif args.cmd == "download":
@@ -869,6 +918,7 @@ def main():
                 args.local_path,
                 binary_timeout=args.binary_timeout,
                 skip_binary_check=args.skip_binary_check,
+                pwd=args.pwd,
             )
         )
     elif args.cmd == "roundtrip":
@@ -880,6 +930,7 @@ def main():
                 args.remote_dir,
                 binary_timeout=args.binary_timeout,
                 skip_binary_check=args.skip_binary_check,
+                pwd=args.pwd,
             )
         )
 

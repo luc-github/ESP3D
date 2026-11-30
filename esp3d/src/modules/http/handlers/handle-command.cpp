@@ -94,7 +94,8 @@ void HTTP_Server::handle_web_command() {
                               no_id, isRealTimeCommand ? ESP3DMessageType::realtimecmd :ESP3DMessageType::unique,
                               ESP3DClientType::http, auth_level);
     }
-  } else if (_webserver->hasArg("ping")) {
+  } else if (_webserver->hasArg("ping") || _webserver->hasArg("PING")) {
+    // keep connected: any value is a ping, never forwarded (WebUI: PING=Yes)
     _webserver->send(200);
   } else {
     _webserver->send(400, "text/plain", "Invalid command");

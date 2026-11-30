@@ -230,6 +230,17 @@ class ESP3DCommands {
                        ESP3DClientType target, ESP3DRequest requestId,
                        bool isFirst = false);
   bool dispatchAuthenticationError(ESP3DMessage* msg, uint cmdid, bool json);
+  // user stream clients (telnet, websocket data, bluetooth, usb cdc, serial
+  // bridge) that must authenticate with pwd= before using the machine
+  bool isStreamClient(ESP3DClientType client);
+  bool isGuestClient(ESP3DClientType client);
+  void setClientAuthentication(ESP3DClientType client,
+                               ESP3DAuthenticationLevel level);
+  // stream session: activity is anything received from the remote client,
+  // the session expires after the stream session timeout (0 = never)
+  void touchStreamClient(ESP3DClientType client);
+  bool checkStreamSessionExpiry(ESP3DClientType client);
+  void setStreamSessionTimeout(uint8_t minutes);
   bool formatCommand(char* cmd, size_t len);
   ESP3DClientType getOutputClient(bool fromSettings = false);
   void setOutputClient(ESP3DClientType output_client) {
@@ -238,6 +249,16 @@ class ESP3DCommands {
 
  private:
   ESP3DClientType _output_client;
+#if defined(AUTHENTICATION_FEATURE)
+  static const uint8_t STREAM_CLIENTS_COUNT = 5;
+  int8_t streamClientIndex(ESP3DClientType client);
+  ESP3DAuthenticationLevel getClientAuthentication(ESP3DClientType client);
+  uint32_t getStreamSessionTimeout();
+  uint32_t _streamSessionTimeout;  // ms
+  bool _streamSessionTimeoutLoaded;
+  uint32_t _streamLastActivity[STREAM_CLIENTS_COUNT];
+  bool _streamLoggedIn[STREAM_CLIENTS_COUNT];
+#endif  // AUTHENTICATION_FEATURE
 };
 
 extern ESP3DCommands esp3d_commands;
