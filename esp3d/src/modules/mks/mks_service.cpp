@@ -25,7 +25,9 @@
 #include "../http/http_server.h"
 #include "../network/netconfig.h"
 #include "../serial/serial_service.h"
+#if defined(TELNET_FEATURE )
 #include "../telnet/telnet_server.h"
+#endif// TELNET_FEATURE 
 #include "../wifi/wificonfig.h"
 #include "mks_service.h"
 
@@ -666,9 +668,13 @@ bool MKSService::sendNetworkFrame() {
     //////////////////////////////////
     // Cloud Services port Segment
     // hard coded
-    _frame[MKS_FRAME_DATA_OFFSET + 4] = (telnet_server.port()) & 0xff;
-    _frame[MKS_FRAME_DATA_OFFSET + 5] = ((telnet_server.port()) >> 8) & 0xff;
-    esp3d_log("Cloud port: %d", (telnet_server.port()));
+    uint16_t telnet_port = 23;
+    #if defined(TELNET_FEATURE) 
+    telnet_port = telnet_server.port()
+    #endif //TELNET_FEATURE 
+    _frame[MKS_FRAME_DATA_OFFSET + 4] = (telnet_port) & 0xff;
+    _frame[MKS_FRAME_DATA_OFFSET + 5] = ((telnet_port) >> 8) & 0xff;
+    esp3d_log("Cloud port: %d", (telnet_port));
 
     //////////////////////////////////
     // Cloud State Segment
