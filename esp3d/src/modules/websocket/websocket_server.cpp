@@ -30,7 +30,11 @@
 #include "../../core/esp3d_settings.h"
 #include "../../core/esp3d_string.h"
 #include "../authentication/authentication_service.h"
+#include "../serial/serial_service.h"
+#include "../printer_link/printer_link_service.h"
 #include "websocket_server.h"
+
+static void receiveMarlinPrinterData(const uint8_t *data, size_t size, void *context);
 
 WebSocket_Server websocket_terminal_server("webui-v3",
                                            ESP3DClientType::webui_websocket);
@@ -132,6 +136,10 @@ void handle_Websocket_Terminal_Event(uint8_t num, uint8_t type,
     case WStype_DISCONNECTED:
       esp3d_log_d("[%u] Socket Disconnected port %d!", num,
                 websocket_terminal_server.port());
+      if (printer_link_service.captured()) {
+        printer_link_service.release("marlin-bft");
+        esp3d_serial_service.flush();
+      }
       break;
     case WStype_CONNECTED: {
       esp3d_log_d("[%u] Connected! port %d, %s", num,
@@ -165,9 +173,9 @@ void handle_Websocket_Terminal_Event(uint8_t num, uint8_t type,
         // websocket_terminal_server.port());
       break;
     case WStype_BIN:
-      // we do not expect any input
-      // esp3d_log_d("[IGNORED][%u] get binary length: %u  port %d", num,
-      // length, websocket_terminal_server.port());
+      esp3d_log_d("[%u] get binary length: %u port %d", num, length,
+                websocket_terminal_server.port());
+      websocket_terminal_server.handleV1Binary(num, payload, length);
       break;
     default:
       break;
@@ -605,10 +613,46 @@ void WebSocket_Server::handleV1Binary(uint8_t num, uint8_t *payload, size_t leng
     if (plen >= 1 && pdata[0] == 'A') {
       close_transfer();
     }
+  } else if (strcmp(op, "MS") == 0) {
+    if (!esp3d_serial_service.started() || !printer_link_service.acquire("marlin-bft", receiveMarlinPrinterData, nullptr)) {
+      uint8_t resp[5] = {'M', 'S', 1, 0, 'E'};
+      if (_websocket_server) _websocket_server->sendBIN(num, resp, 5);
+    } else {
+      uint8_t resp[5] = {'M', 'S', 1, 0, 'O'};
+      if (_websocket_server) _websocket_server->sendBIN(num, resp, 5);
+    }
+    return;
+  } else if (strcmp(op, "MB") == 0) {
+    if (printer_link_service.captured() && plen > 0) {
+      size_t written = esp3d_serial_service.writeBytes(pdata, plen);
+      esp3d_log_d("MB: serial packet len=%u written=%u", plen, written);
+      uint8_t resp[5] = {'M', 'B', 1, 0, written == plen ? 'O' : 'E'};
+      if (_websocket_server) _websocket_server->sendBIN(num, resp, 5);
+    } else {
+      uint8_t resp[5] = {'M', 'B', 1, 0, 'E'};
+      if (_websocket_server) _websocket_server->sendBIN(num, resp, 5);
+    }
+    return;
+  } else if (strcmp(op, "ME") == 0) {
+    const bool released = printer_link_service.release("marlin-bft");
+    esp3d_serial_service.flush();
+    uint8_t resp[5] = {'M', 'E', 1, 0, released ? 'O' : 'E'};
+    if (_websocket_server) _websocket_server->sendBIN(num, resp, 5);
+    return;
   }
 #else
   push2RXbuffer(payload, length);
 #endif
+}
+
+static void receiveMarlinPrinterData(const uint8_t *data, size_t size, void *context);
+
+static void receiveMarlinPrinterData(const uint8_t *data, size_t size, void *context) {
+  (void)context;
+  if (!data || size == 0) return;
+  if (websocket_terminal_server.started()) {
+    websocket_terminal_server.writeBytes(data, size);
+  }
 }
 
 #endif  // HTTP_FEATURE || WS_DATA_FEATURE

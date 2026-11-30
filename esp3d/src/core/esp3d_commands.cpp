@@ -98,6 +98,7 @@ static_assert(sizeof(esp3dmsgstr) / sizeof(esp3dmsgstr[0]) ==
 #if defined(USB_CDC_CLIENT_FEATURE)
 #include "../modules/usb-cdc/usb_cdc_service.h"
 #endif  // USB_CDC_CLIENT_FEATURE
+#include "../modules/printer_link/printer_link_service.h"
 
 ESP3DCommands esp3d_commands;
 
@@ -1356,6 +1357,11 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
 #if COMMUNICATION_PROTOCOL == RAW_SERIAL
     case ESP3DClientType::serial:
       esp3d_log("Serial message");
+      if (printer_link_service.captured()) {
+        esp3d_message_manager.deleteMsg(msg);
+        sendOk = false;
+        break;
+      }
       if (!esp3d_serial_service.dispatch(msg)) {
         sendOk = false;
         esp3d_log_e("Serial dispatch failed");
