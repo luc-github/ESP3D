@@ -27,8 +27,8 @@ jobs:
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - id: select
@@ -64,15 +64,15 @@ jobs:
         variant: ${{ fromJson(needs.list.outputs.matrix) }}
     name: ${{ matrix.variant.name }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       # Same Docker image as on the development PC (tools/build_variants/docker),
       # toolchains cached between runs (PlatformIO platforms, pinned Arduino)
       - name: Cache toolchains
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .docker-cache/pio
@@ -89,7 +89,7 @@ jobs:
         run: cat build/docker/variants/report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Upload report and log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: variant-${{ matrix.variant.name }}
           path: |
@@ -105,11 +105,11 @@ jobs:
     if: always() && needs.build.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: reports
           pattern: variant-*
@@ -118,7 +118,7 @@ jobs:
         run: python tools/build_variants/build_variants.py --aggregate reports --summary-md "$GITHUB_STEP_SUMMARY"
       - name: Upload size summary
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-variants-report
           path: |
