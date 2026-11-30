@@ -13,5 +13,3 @@ esp3d/myconfig.h
 __pycache__
 to_do/
 discussions-consensus/
-/build/
-/.docker-cache/

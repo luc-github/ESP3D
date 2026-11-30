@@ -31,6 +31,10 @@
 #define TXBUFFERSIZE 1200
 #define RXBUFFERSIZE 256
 #define FLUSHTIMEOUT 500
+// heartbeat: client is closed after WS_PONG_MAX_MISSED pings without pong
+#define WS_PING_INTERVAL 5000
+#define WS_PONG_TIMEOUT 3000
+#define WS_PONG_MAX_MISSED 2
 class WebSocketsServer;
 class WebSocket_Server {
  public:
@@ -52,6 +56,7 @@ class WebSocket_Server {
   void set_currentID(uint8_t current_id);
   uint8_t get_currentID();
   void closeClients();
+  void disconnect(uint8_t num);
   void enableOnly(uint num);
   bool started() { return _started; }
   void push2RXbuffer(uint8_t *sbuf, size_t len);
@@ -61,7 +66,9 @@ class WebSocket_Server {
   void setAuthentication(ESP3DAuthenticationLevel auth) { _auth = auth; }
   ESP3DAuthenticationLevel getAuthentication();
   bool isConnected();
+  bool hasOtherClient(uint8_t num);
   void handleV1Binary(uint8_t num, uint8_t *payload, size_t length);
+  void closeTransfer();
 
  private:
   ESP3DClientType _type;

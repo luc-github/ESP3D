@@ -244,11 +244,12 @@ label can be: light/framesize/quality/contrast/brightness/saturation/gainceiling
     output is JSON or plain text according parameter   
     `[ESP450]json=<no> <pwd=admin/user>`
 
-* Get authentication level
-    `[ESP500] json=<no>`
+* Get authentication level / login for stream clients (telnet, WebSocket data, Bluetooth, USB CDC, serial bridge)
+    `[ESP500] json=<no> pwd=<user/admin password>`
+    `[ESP500]LOGOUT json=<no>`
 
-* Get/Set session timeout   
-    `[ESP510]<timeout in minutes> json=<no> pwd=<admin password>`
+* Get/Set session timeout (web interface / stream clients)   
+    `[ESP510]HTTP=<timeout in minutes> STREAM=<timeout in minutes> json=<no> pwd=<admin password>`
 
 * Change admin password    
     `[ESP550]<password> json=<no> pwd=<admin password>` 

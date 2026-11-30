@@ -29,6 +29,7 @@
 #include "../../../core/esp3d_message.h"
 #include "../../../core/esp3d_settings.h"
 #include "../../authentication/authentication_service.h"
+#include "../../websocket/websocket_server.h"
 
 // login status check
 void HTTP_Server::handle_login() {
@@ -41,6 +42,8 @@ void HTTP_Server::handle_login() {
   if (_webserver->hasArg("DISCONNECT") &&
       _webserver->arg("DISCONNECT") == "YES") {
     AuthenticationService::ClearCurrentHttpSession();
+    // the terminal websocket belongs to the closed session
+    websocket_terminal_server.closeClients();
     _webserver->sendHeader("Set-Cookie", "ESPSESSIONID=0");
     _webserver->sendHeader("Cache-Control", "no-cache");
     _webserver->send(

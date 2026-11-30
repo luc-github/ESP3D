@@ -52,6 +52,7 @@ class Telnet_Server {
   ESP3DAuthenticationLevel getAuthentication();
 
  private:
+  void enableKeepAlive();
   bool _started;
   WiFiServer* _telnetserver;
   WiFiClient _telnetClients;

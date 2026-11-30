@@ -196,7 +196,6 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   tmpstr += ESP.getChipRevision();
   tmpstr += "-";
   tmpstr += ESP.getChipCores();
-  tmpstr += "@";
 #endif  // ARDUINO_ARCH_ESP32
   if (!dispatchIdValue(json, "FW arch", tmpstr.c_str(), target, requestId,
                        false)) {
@@ -815,13 +814,14 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
                                                              : "none ";
   tmpstr += "(";
   tmpstr += ESP_SD::FilesystemName();
-  if (SD_DEVICE  == ESP_SDIO){
-    if(SDIO_BIT_MODE == SD_ONE_BIT_MODE) {
-      tmpstr += " 1-bit";
-    } else {
-      tmpstr += " 4-bit";
-    }
-  }
+#if SD_DEVICE == ESP_SDIO
+  // SDIO_BIT_MODE only exists for SDIO, default is 4-bit (sdio_esp32.cpp)
+#if defined(SDIO_BIT_MODE) && (SDIO_BIT_MODE == SD_ONE_BIT_MODE)
+  tmpstr += " 1-bit";
+#else
+  tmpstr += " 4-bit";
+#endif  // SDIO_BIT_MODE
+#endif  // SD_DEVICE == ESP_SDIO
   tmpstr += ")";
   if (!dispatchIdValue(json, "sd", tmpstr.c_str(), target, requestId, false)) {
     return;
