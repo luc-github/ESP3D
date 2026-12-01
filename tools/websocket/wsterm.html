@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ESP3D-X — WebSocket terminal (data + WebUI)</title>
+  <title>Test — WebSocket terminal (data + WebUI)</title>
   <style>
     :root {
       --bg: #1a1d23;
@@ -144,6 +144,9 @@
     .line-stream { color: #dbeafe; }
     .line-err { color: var(--err); }
     .line-meta { color: var(--muted); }
+    /* \r \n markers: always in the log, shown with "Show \r \n" */
+    #log .eol { display: none; color: #fff; }
+    #log.show-eol .eol { display: inline; }
     aside {
       background: #1e2228;
       border-left: 1px solid #333;
@@ -201,7 +204,7 @@
 </head>
 <body>
   <header>
-    <h1>ESP3D-X — WebSocket terminal</h1>
+    <h1>Test — WebSocket terminal</h1>
     <div class="sub"><strong>Data</strong> = <code>/wsdata</code> + V1 file transfer + <code>esp3d-v1</code>. <strong>WebUI stream</strong> = <code>/ws</code> + <code>webui-v3</code> (binary = raw machine bytes, decoded like the embedded WebUI).</div>
   </header>
   <main>
@@ -209,14 +212,14 @@
       <div class="controls">
         <span>
           <label>Profile</label>
-          <select id="connProfile" class="conn-profile-select" title="Connection preset">
+          <select id="connProfile" class="conn-profile-select" title="Connection preset" autocomplete="off">
             <option value="data" selected>Data /wsdata (V1 tools)</option>
             <option value="webui">WebUI /ws (stream)</option>
           </select>
         </span>
-        <span><label>Host</label><input type="text" id="host" class="wide" value="192.168.1.100" /></span>
-        <span><label>Port</label><input type="number" id="port" class="narrow" value="80" min="1" max="65535" /></span>
-        <span><label>Path</label><input type="text" id="path" class="wide" value="/wsdata" /></span>
+        <span><label>Host</label><input type="text" id="host" class="wide" value="192.168.1.100" autocomplete="off" /></span>
+        <span><label>Port</label><input type="number" id="port" class="narrow" value="80" min="1" max="65535" autocomplete="off" /></span>
+        <span><label>Path</label><input type="text" id="path" class="wide" value="/wsdata" autocomplete="off" /></span>
         <span>
           <label>Subprotocol</label>
           <select id="subprotoSelect" class="subproto-select" title="Sec-WebSocket-Protocol">
@@ -228,14 +231,14 @@
         </span>
         <label><input type="checkbox" id="wss" /> WSS (TLS)</label>
         <label><input type="checkbox" id="logBinHex" /> Log raw BIN (hex)</label>
-        <button type="button" id="btnConnect">Connect</button>
+        <label title="Show the \r and \n markers of the TEXT frames (exact framing)"><input type="checkbox" id="showEolMarks" autocomplete="off" /> Show \r \n</label>        <button type="button" id="btnConnect">Connect</button>
         <button type="button" id="btnDisconnect" disabled>Disconnect</button>
         <button type="button" id="btnSr" class="accent" disabled title="Binary SR (empty payload) — expect RS">Send SR probe</button>
         <button type="button" id="btnClear" class="danger">Clear log</button>
       </div>
       <div id="xferRow" class="xfer-row">
         <p class="xfer-hint"><strong>V1 binary</strong> — same as <code>ws_transfer_test.py</code> (1024 B packets). Run <strong>SR</strong> first if unsure the link is idle.</p>
-        <span><label>Remote dir</label><input type="text" id="remoteDir" class="wide" value="/fs" /></span>
+        <span><label>Remote dir</label><input type="text" id="remoteDir" class="wide" value="/fs" autocomplete="off" /></span>
         <input type="file" id="uploadPick" style="display:none" />
         <button type="button" id="btnUploadPick" disabled>Upload file…</button>
         <span><label>Download name</label><input type="text" id="dlName" class="wide" placeholder="file.gcode" /></span>
@@ -251,7 +254,7 @@
         <pre id="log"></pre>
       </div>
       <div class="send-row">
-        <input type="text" id="cmd" placeholder='[ESP720]/ json=yes — newline added if missing' disabled />
+        <input type="text" id="cmd" placeholder='[ESP720]/ json=yes — newline added if missing — ↑ ↓ history' autocomplete="off" disabled />
         <button type="button" id="btnSend" disabled>Send text</button>
       </div>
     </div>
@@ -278,6 +281,87 @@
   const subprotoCustom = document.getElementById("subprotoCustom");
   const wssEl = document.getElementById("wss");
   const logBinHexEl = document.getElementById("logBinHex");
+  const showEolMarksEl = document.getElementById("showEolMarks");
+
+  // log entry for text sent / received: real line breaks, plus a \r / \n
+  // marker element for each line ending (exact framing), shown or hidden for
+  // the whole log by the "Show \r \n" box. \r\n or a lone \r or \n = one line
+  // break; the final one is dropped (each log entry already ends a line).
+  function appendEol(cls, prefix, s) {
+    const span = document.createElement("span");
+    span.className = cls;
+    let text = prefix;
+    function flushText() {
+      if (text) {
+        span.appendChild(document.createTextNode(text));
+        text = "";
+      }
+    }
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charAt(i);
+      if (c !== "\r" && c !== "\n") {
+        text += c;
+        continue;
+      }
+      flushText();
+      const mark = document.createElement("span");
+      mark.className = "eol";
+      mark.textContent = c === "\r" ? "\\r" : "\\n";
+      span.appendChild(mark);
+      const crBeforeLf = c === "\r" && s.charAt(i + 1) === "\n";
+      if (!crBeforeLf && i < s.length - 1) {
+        text = "\n";
+      }
+    }
+    flushText();
+    logEl.appendChild(span);
+    logEl.appendChild(document.createTextNode("\n"));
+    scheduleScrollLogToBottom();
+  }
+  function applyEolMarks() {
+    logEl.classList.toggle("show-eol", showEolMarksEl.checked);
+  }
+
+  // settings remembered per browser (host, profile, port / path per profile,
+  // remote dir, command history); storage may be unavailable (private window)
+  function loadSetting(key) {
+    try {
+      return localStorage.getItem("wsterm." + key);
+    } catch (e) {
+      return null;
+    }
+  }
+  function saveSetting(key, value) {
+    try {
+      localStorage.setItem("wsterm." + key, value);
+    } catch (e) {}
+  }
+
+  // command history: ArrowUp / ArrowDown in the command field
+  const HISTORY_MAX = 50;
+  let history = [];
+  try {
+    const h = JSON.parse(loadSetting("history") || "[]");
+    if (Array.isArray(h)) {
+      history = h.filter(function (x) { return typeof x === "string"; }).slice(-HISTORY_MAX);
+    }
+  } catch (e) {}
+  let historyPos = history.length;  // history.length = the line being typed
+  let historyDraft = "";
+  function addHistory(line) {
+    if (line.trim() === "") {
+      return;
+    }
+    if (history[history.length - 1] !== line) {
+      history.push(line);
+      if (history.length > HISTORY_MAX) {
+        history.splice(0, history.length - HISTORY_MAX);
+      }
+      saveSetting("history", JSON.stringify(history));
+    }
+    historyPos = history.length;
+    historyDraft = "";
+  }
   const cmdEl = document.getElementById("cmd");
   const remoteDirEl = document.getElementById("remoteDir");
   const uploadPick = document.getElementById("uploadPick");
@@ -312,14 +396,23 @@
       }
       xferRow.style.display = "none";
       xferProgressWrap.hidden = true;
-      cmdEl.placeholder = "TEXT to ESP (\\n added if missing)";
+      cmdEl.placeholder = "TEXT to ESP (\\n added if missing) — ↑ ↓ history";
     } else {
       pathEl.value = "/wsdata";
       if (subprotoSelect.value !== "__custom__") {
         subprotoSelect.value = "esp3d-v1";
       }
       xferRow.style.display = "flex";
-      cmdEl.placeholder = "[ESP720]/ json=yes — newline added if missing";
+      cmdEl.placeholder = "[ESP720]/ json=yes — newline added if missing — ↑ ↓ history";
+    }
+    // port and path last used with this profile
+    const savedPath = loadSetting("path." + connProfileEl.value);
+    if (savedPath) {
+      pathEl.value = savedPath;
+    }
+    const savedPort = loadSetting("port." + connProfileEl.value);
+    if (savedPort) {
+      portEl.value = savedPort;
     }
     syncSubprotoCustomUi();
     updateActionButtons();
@@ -329,7 +422,42 @@
     if (ws) {
       return;
     }
+    saveSetting("profile", connProfileEl.value);
     applyConnectionProfile();
+  });
+
+  function saveConnectionFields() {
+    saveSetting("host", hostEl.value.trim());
+    saveSetting("port." + connProfileEl.value, portEl.value);
+    saveSetting("path." + connProfileEl.value, pathEl.value.trim());
+  }
+  hostEl.addEventListener("change", saveConnectionFields);
+  portEl.addEventListener("change", saveConnectionFields);
+  pathEl.addEventListener("change", saveConnectionFields);
+  remoteDirEl.addEventListener("change", function () {
+    saveSetting("remoteDir", remoteDirEl.value.trim());
+  });
+
+  // restore before applyConnectionProfile() (it reads the profile)
+  (function restoreSettings() {
+    const profile = loadSetting("profile");
+    if (profile === "data" || profile === "webui") {
+      connProfileEl.value = profile;
+    }
+    const host = loadSetting("host");
+    if (host) {
+      hostEl.value = host;
+    }
+    const remoteDir = loadSetting("remoteDir");
+    if (remoteDir) {
+      remoteDirEl.value = remoteDir;
+    }
+    showEolMarksEl.checked = loadSetting("showEolMarks") === "1";
+    applyEolMarks();
+  })();
+  showEolMarksEl.addEventListener("change", function () {
+    saveSetting("showEolMarks", showEolMarksEl.checked ? "1" : "0");
+    applyEolMarks();
   });
 
   function syncSubprotoCustomUi() {
@@ -509,7 +637,7 @@
       msg += String.fromCharCode(bytes[i]);
       if (bytes[i] === 10 || bytes[i] === 13) {
         streamPartial += msg;
-        append("line-stream", "<< stream: " + streamPartial.replace(/\r/g, "\\r").replace(/\n/g, "\\n"));
+        appendEol("line-stream", "<< stream: ", streamPartial);
         streamPartial = "";
         msg = "";
       }
@@ -549,8 +677,7 @@
   function routeWsMessage(ev) {
     if (typeof ev.data === "string") {
       const s = ev.data;
-      const disp = s.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-      append("line-out", "<< TEXT: " + disp);
+      appendEol("line-out", "<< TEXT: ", s);
       return;
     }
     const buf = ev.data;
@@ -783,6 +910,7 @@
       append("line-err", "Subprotocol: choose Custom and enter a name, or select webui-v3 / esp3d-v1.");
       return;
     }
+    saveConnectionFields();
     appendMeta("Connecting " + url + " subprotocol=" + sub);
     try {
       ws = new WebSocket(url, [sub]);
@@ -852,17 +980,29 @@
     const line = cmdEl.value;
     const wire = ensureLineTerminator(line);
     ws.send(wire);
-    var shown = line.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-    if (wire.length > line.length) {
-      shown = shown + "\\n";
-    }
-    append("line-in", ">> TEXT: " + shown);
+    appendEol("line-in", ">> TEXT: ", wire);
+    addHistory(line);
     cmdEl.value = "";
   });
 
   cmdEl.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
       btnSend.click();
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      if (history.length === 0) {
+        return;
+      }
+      e.preventDefault();
+      if (historyPos === history.length) {
+        historyDraft = cmdEl.value;  // keep the line being typed
+      }
+      if (e.key === "ArrowUp") {
+        historyPos = Math.max(0, historyPos - 1);
+      } else {
+        historyPos = Math.min(history.length, historyPos + 1);
+      }
+      cmdEl.value = historyPos === history.length ? historyDraft : history[historyPos];
+      cmdEl.setSelectionRange(cmdEl.value.length, cmdEl.value.length);
     }
   });
 

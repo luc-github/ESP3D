@@ -35,6 +35,14 @@
 #define WS_PING_INTERVAL 5000
 #define WS_PONG_TIMEOUT 3000
 #define WS_PONG_MAX_MISSED 2
+// /wsdata binary protocol V1 (docs/websockets_protocol_V1_0.md)
+#define ESP3D_WS_PROTOCOL_VERSION 1
+// data bytes per DP packet (download), recommended size for UP (upload)
+#define ESP3D_WS_TRANSFER_PACKET_SIZE 1024
+// active transfer aborted when its owner sends no binary frame meanwhile
+#define ESP3D_WS_TRANSFER_TIMEOUT_MS 30000
+// max length of the transfer target (path + '/' + name)
+#define ESP3D_WS_TRANSFER_MAX_PATH 511
 class WebSocketsServer;
 class WebSocket_Server {
  public:
@@ -68,6 +76,8 @@ class WebSocket_Server {
   bool isConnected();
   bool hasOtherClient(uint8_t num);
   void handleV1Binary(uint8_t num, uint8_t *payload, size_t length);
+  // abort the active transfer: file closed, file system released, partial
+  // upload removed
   void closeTransfer();
 
  private:
@@ -97,9 +107,35 @@ class WebSocket_Server {
 #if defined(SD_DEVICE)
   ESP_SDFile _transferFileSD;
 #endif
+  // upload: size declared in SU; download: file size
   uint32_t _transferExpectedSize;
+  // upload: bytes written; download: bytes sent
   uint32_t _transferProcessedSize;
+  // upload: id of the last packet written (0xFFFFFFFF before the first one)
+  // download: id of the packet waiting for its PD
   uint32_t _transferLastPacketId;
+  uint32_t _transferLastActivity;
+  bool _transferDownloadEnded;  // ED sent, waiting for DE
+  uint8_t *_transferBuffer;     // DP frame (download only)
+  String _transferTarget;       // target as given by the client: /sd/dir/file
+  String _transferFSPath;       // same without the file system prefix
+  void finishTransfer(bool removeFile);
+  void handleV1Guest(uint8_t num, const char *op, const uint8_t *pdata,
+                     uint16_t plen);
+  void sendV1Frame(uint8_t num, char op0, char op1, const uint8_t *data,
+                   size_t len);
+  void sendV1Status(uint8_t num, char op0, char op1, uint8_t status);
+  void sendV1PacketStatus(uint8_t num, char op0, char op1, uint8_t status,
+                          uint32_t id);
+  void sendV1TransferStatus(uint8_t num);
+  bool parseV1Target(const uint8_t *pdata, uint16_t plen, bool withSize,
+                     uint32_t &size, uint8_t &fs);
+  bool openV1File(uint8_t fs, uint8_t mode);
+  void startV1Upload(uint8_t num, const uint8_t *pdata, uint16_t plen);
+  void handleV1UploadPacket(uint8_t num, const uint8_t *pdata, uint16_t plen);
+  void endV1Upload(uint8_t num);
+  void startV1Download(uint8_t num, const uint8_t *pdata, uint16_t plen);
+  void sendV1DownloadPacket(uint8_t num, uint32_t id);
 #endif
 };
 

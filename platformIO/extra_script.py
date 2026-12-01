@@ -1,4 +1,4 @@
-from os import remove
+from os import remove, environ
 from os.path import join, isfile
 import re
 Import("env")
@@ -6,6 +6,12 @@ Import("env")
 ROOT_DIR = env['PROJECT_DIR']
 # configuration file
 configuration_file = join(ROOT_DIR, "esp3d", "configuration.h")
+# build variant (tools/build_variants): use the generated configuration
+variant_dir = environ.get("ESP3D_VARIANT_DIR")
+if variant_dir:
+    configuration_file = join(variant_dir, "esp3d_variant_config.h")
+    print("Build variant configuration:", configuration_file)
+    env.Append(CPPDEFINES=["ESP3D_VARIANT_BUILD"], CPPPATH=[variant_dir])
 print("Check if need to add some library to path")
 if isfile(configuration_file):
     fh = open(configuration_file, 'r', encoding='utf-8')

@@ -234,7 +234,9 @@ void mDNS_Service::addESP3DServices(uint16_t port) {
   if (!esp3d_mdns_add_txt("websocket", "tcp", "uri", "/")) {
     esp3d_log_e("Failed to add TXT websocket/uri");
   }
-  if (!esp3d_mdns_add_txt("websocket", "tcp", "subprotocol", "arduino")) {
+  // subprotocol of the data server (esp3d-v1), as negotiated in the handshake
+  if (!esp3d_mdns_add_txt("websocket", "tcp", "subprotocol",
+                          websocket_data_server.getProtocol())) {
     esp3d_log_e("Failed to add TXT websocket/subprotocol");
   }
   if (_port == 0) _port = websocket_data_server.port();

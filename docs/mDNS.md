@@ -43,7 +43,7 @@ A specific port can be forced by calling `addESP3DServices(port)` directly.
 | Key | Value |
 |-----|-------|
 | `uri` | `/` |
-| `subprotocol` | `arduino` |
+| `subprotocol` | `esp3d-v1` (data WebSocket, see [websockets_protocol_V1_0.md](websockets_protocol_V1_0.md)) |
 
 ---
 
