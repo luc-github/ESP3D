@@ -51,17 +51,22 @@ void HTTP_Server::handle_web_command() {
       esp3d_log("Command is not ending with \\n");
       if (ESP3DSettings::GetFirmwareTarget() == GRBL || ESP3DSettings::GetFirmwareTarget() == GRBLHAL) {
         uint len = cmd.length();
+        // the browser sends the URL in UTF-8: a realtime byte 0x80-0xA4
+        // arrives as U+0080-U+00A4, i.e. 0xC2 then the byte
+        bool utf8RealTime =
+            len == 2 && static_cast<uint8_t>(cmd[0]) == 0xC2 &&
+            static_cast<uint8_t>(cmd[1]) >= 0x80 &&
+            esp3d_string::isRealTimeCommand(cmd[1]);
         if (!((len == 1 && esp3d_string::isRealTimeCommand(cmd[0])) ||
-              (len == 2 && esp3d_string::isRealTimeCommand(cmd[1])))) {
+              utf8RealTime)) {
           cmd += "\n";
           esp3d_log("Command is not realtime, adding \\n");
         } else {  // no need \n for realtime command
           esp3d_log("Command is realtime, no need to add \\n");
           isRealTimeCommand = true;
-          // remove the 0XC2 that should not be there
-          if (len == 2 && esp3d_string::isRealTimeCommand(cmd[1]) && cmd[1] == 0xC2) {
-            cmd[0] = cmd[1];
-            cmd[1] = 0x0;
+          if (utf8RealTime) {
+            // keep the realtime byte only, without the 0xC2 UTF-8 prefix
+            cmd = String(cmd[1]);
             esp3d_log("Command is realtime, removing 0xC2");
           }
         }

@@ -283,3 +283,28 @@ bool esp3d_string::isRealTimeCommand(char c) {
   }
   return false;
 }
+
+// Realtime command received from a text client (telnet, WebSocket, BT, USB
+// CDC, serial bridge): it is taken out of the stream only at the start of a
+// line. Inside a line it is data (ESP command, password, UTF-8 text), and a
+// G-code line still brings it to the controller, which takes it out itself.
+// A line holding only 0xC2 is still at its start: 0xC2 + 0x80-0xA4 is the
+// UTF-8 form (U+0080-U+00A4) a browser sends for a realtime byte. This pair
+// is realtime only when sent alone: it must also end the received chunk
+// (WebSocket frame, network packet, serial read), because C2 A1-A4 are also
+// the text characters ¡ ¢ £ ¤ (e.g. "£5" stays text). The pair may be split
+// over two chunks (C2 | A3), the realtime byte ending the second one.
+// When true, the caller sends c alone as a realtime command and empties its
+// line buffer (empty, or holding only the 0xC2 prefix).
+// Never use it on bytes received from the controller (output client).
+bool esp3d_string::isLineStartRealTimeCommand(uint8_t c, const uint8_t *line,
+                                              size_t lineSize,
+                                              bool endOfChunk) {
+  if (!isRealTimeCommand(static_cast<char>(c))) {
+    return false;
+  }
+  if (lineSize == 0) {
+    return true;
+  }
+  return lineSize == 1 && line && line[0] == 0xC2 && c >= 0x80 && endOfChunk;
+}

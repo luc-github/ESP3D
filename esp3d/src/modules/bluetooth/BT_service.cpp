@@ -227,12 +227,15 @@ void BTService::push2buffer(uint8_t *sbuf, size_t len) {
   for (size_t i = 0; i < len; i++) {
     _lastflush = millis();
     esp3d_log("BTService::push2buffer: %c", sbuf[i]);
-    if (esp3d_string::isRealTimeCommand(sbuf[i])) {
+    // realtime command at the start of a line only
+    if (esp3d_string::isLineStartRealTimeCommand(sbuf[i], _buffer,
+                                                 _buffer_size, i == len - 1)) {
+      _buffer_size = 0;
       flushChar(sbuf[i]);
     } else {
       _buffer[_buffer_size] = sbuf[i];
       _buffer_size++;
-      if (_buffer_size > ESP3D_BT_BUFFER_SIZE ||
+      if (_buffer_size >= ESP3D_BT_BUFFER_SIZE ||
           _buffer[_buffer_size - 1] == '\n') {
         flushBuffer();
       }

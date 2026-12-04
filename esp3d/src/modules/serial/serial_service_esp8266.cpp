@@ -245,14 +245,21 @@ void ESP3DSerialService::push2buffer(uint8_t *sbuf, size_t len) {
     }
   }
 #else
+  // bytes from the controller (output client) are never split into realtime
+  // commands; otherwise this is a text client: realtime command at the start
+  // of a line only
+  bool isTextClient = (_origin != esp3d_commands.getOutputClient());
   for (size_t i = 0; i < len; i++) {
     _lastflush = millis();
-    if (esp3d_string::isRealTimeCommand(sbuf[i])) {
+    if (isTextClient &&
+        esp3d_string::isLineStartRealTimeCommand(sbuf[i], _buffer,
+                                                 _buffer_size, i == len - 1)) {
+      _buffer_size = 0;
       flushChar(sbuf[i]);
     } else {
       _buffer[_buffer_size] = sbuf[i];
       _buffer_size++;
-      if (_buffer_size > ESP3D_SERIAL_BUFFER_SIZE ||
+      if (_buffer_size >= ESP3D_SERIAL_BUFFER_SIZE ||
           _buffer[_buffer_size - 1] == '\n') {
         flushBuffer();
       }

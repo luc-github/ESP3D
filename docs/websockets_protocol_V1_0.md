@@ -1,6 +1,10 @@
 # ESP3D WebSocket Protocol — V1.0
 
 > **Protocol version: V1.0** — the complete protocol: text channel **and** binary file transfer (upload/download), all implemented. The data subprotocol is `esp3d-v1`; the idle `RS` reply carries version byte `1` (see [Protocol version](#protocol-version)).
+>
+> **Next version:** V2 (`esp3d-v2`, one endpoint for WebUI and tools, compatibility break with ESP3D V4) is being drafted in the ESP3D-X repository, `docs/ongoing_reflection/websockets_protocol_V2_0_draft.md`. Not implemented.
+>
+> **Master copy:** this file, in the esp3d.io repository (`esp3d-starlight/docs/websockets_protocol_V1_0.md`). It is the only place where the spec is edited. ESP3D (`docs/websockets_protocol_V1_0.md`) and ESP3D-X (`docs/architecture/websockets_protocol_V1_0.md`) keep an identical copy. Do not edit those copies: change this file, then copy it to both repositories. Changes are agreed beforehand in the `discussions-consensus/` folders. Behavior that differs between the two servers is marked **ESP3D difference** or **ESP3D-X**.
 
 There are **two separate WebSocket endpoints** on the same HTTP port. They use **different URI paths and subprotocols**; a client **must** use the correct pair. Negotiating the wrong subprotocol or path means the connection is handled by the **wrong** service — file transfer will **not** work.
 
@@ -10,6 +14,33 @@ There are **two separate WebSocket endpoints** on the same HTTP port. They use *
 | **Data (external tools)** | **`/wsdata`** | **`esp3d-v1`** | ESP commands + G-code in **TEXT**; **BINARY** = V1 status and file upload/download (`SR`, `SU`, …). |
 
 **Common mistake:** sending V1 binary opcodes on `/ws`. The server treats binary as stream data, not file-transfer frames — **transfers are impossible on that socket by design**.
+
+### One subprotocol per endpoint (library limit)
+
+RFC 6455 lets a server choose one name from a list of subprotocols offered by the client, so one endpoint could in theory serve several subprotocols — for instance the legacy `arduino` subprotocol (plain text, no file transfer) **and** `esp3d-v1` on `/wsdata`.
+
+Neither server can: each WebSocket library takes **one** subprotocol name per endpoint and writes the handshake reply itself, before the firmware sees the connection. Each endpoint therefore negotiates exactly one subprotocol: `/ws` → `webui-v3`, `/wsdata` → `esp3d-v1`. This is a known limit of the libraries, not an omission.
+
+| Server | WebSocket library | Where the single name is set |
+|---|---|---|
+| **ESP3D-X** | ESP-IDF HTTP server (`esp_http_server`) | `httpd_uri_t.supported_subprotocol` — one string per URI, not a list |
+| **ESP3D** | [arduinoWebSockets](https://github.com/Links2004/arduinoWebSockets) (2.6.1) | `WebSocketsServer` constructor `protocol` argument — one string per server |
+
+**What happens during the handshake.** Both libraries always accept the handshake, and neither firmware checks afterwards what was negotiated: TEXT and BINARY frames are handled the same way for every client. What differs is the `Sec-WebSocket-Protocol` header in the reply:
+
+- **ESP3D-X (ESP-IDF):** the reply carries `esp3d-v1` only when the client offered `esp3d-v1`; otherwise it carries no header.
+- **ESP3D (arduinoWebSockets):** the reply carries `esp3d-v1` whenever the client offered **any** subprotocol, without comparing names; it carries no header only when the client offered none.
+
+**How a client must behave, by what it offers in `Sec-WebSocket-Protocol` on `/wsdata`:**
+
+| Client | Offers | ESP3D-X reply | ESP3D reply | Result (both servers) | What the client must do |
+|---|---|---|---|---|---|
+| **esp3d-v1** (text + file transfer) | `esp3d-v1` | `esp3d-v1` | `esp3d-v1` | Works: TEXT + V1 binary | Offer `esp3d-v1`. Then check binary support with `SR` (see [Capability probe](#capability-probe)). |
+| **No subprotocol** (plain text) | Nothing (no header) | No header | No header | Works: TEXT + V1 binary | Nothing special: send commands and G-code as TEXT. |
+| **arduino + esp3d-v1** (plain text, compatible) | `arduino, esp3d-v1` | `esp3d-v1` | `esp3d-v1` | Works: TEXT + V1 binary | Accept `esp3d-v1` as the negotiated name; plain TEXT keeps working. |
+| **arduino only** (legacy plain text) | `arduino` | No header | `esp3d-v1` | **Fails**: standard clients (browsers, Python `websockets`) close the connection themselves — on ESP3D-X because none of their names came back, on ESP3D because the server named one they did not offer (RFC 6455 tells the client to give up in both cases) | Do **not** offer `arduino` alone. Offer no subprotocol, or `arduino, esp3d-v1`. |
+
+The servers cannot work around the `arduino`-only case: the connection is closed by the client, not refused by the server. The client rules are the same for ESP3D and ESP3D-X: offer `esp3d-v1`, or nothing — never another name alone.
 
 ## Glossary
 
@@ -108,7 +139,7 @@ Reserved messages between WebUI and ESP. Format: `<label>:<message>`, one messag
 
 **Client → ESP:** inbound binary on `/ws` is **not interpreted** (stub). User commands and G-code are sent as TEXT frames with `\n`/`\r` line discipline.
 
-**Debugging:** use [`tools/websocket/wsterm.html`](../../tools/websocket/wsterm.html) — profile **WebUI /ws (stream)**.
+**Debugging:** use `tools/websocket/wsterm.html` (ESP3D and ESP3D-X repositories) — profile **WebUI /ws (stream)**.
 
 ---
 
@@ -173,6 +204,16 @@ Used for ESP commands and G-code relay (e.g. `[ESP720]` list flash, `[ESP740]` l
 - A line may span several frames, and one frame may carry several lines: the buffer of the socket is kept between frames. A frame without a line ending does not run anything yet. **ESP3D difference:** ESP3D processes pending bytes without a line ending after a short flush delay.
 - Empty and whitespace-only lines (spaces, tabs, `\r`, `\n`) are ignored, for every client: no answer, not forwarded to the machine, no refusal for a guest, and not counted as activity. So `\r\n` is safe: the line ends at `\r` and the `\n` alone is dropped.
 - A line is at most 512 bytes (`ESP3D_WS_RX_BUFFER_SIZE`): a longer one is cut every 512 bytes, and each piece runs as a separate line.
+
+**Realtime commands (CNC targets: grbl, grblHAL, FluidNC):** the realtime characters are sent in TEXT, with no line ending. A realtime character **at the start of a line** (nothing buffered for the socket) is sent to the machine at once, alone, without waiting for an end of line, and ahead of the commands already queued (ESP3D-X: realtime + high priority message). Inside a line it stays text: an ESP command or a password may contain `!` or `?`, and a G-code line still reaches the machine, which intercepts the character itself.
+- Single-byte characters: `?` (status report), `!` (feed hold), `~` (cycle start / resume), `0x18` (Ctrl-X, soft reset).
+- Extended characters `0x80`–`0xA4` (e.g. `0x84` safety door, `0x85` jog cancel, `0x87` complete status report on grblHAL, `0x8B` MPG mode toggle on grblHAL, `0x90`–`0x9D` feed / rapid / spindle overrides, `0xA0` / `0xA1` coolant): a TEXT frame is UTF-8, so the client sends the **character U+0080–U+00A4**, i.e. the two bytes `0xC2` + the realtime byte. This is what a browser does for `ws.send("\x85")`. The server drops the `0xC2` prefix and sends the realtime byte alone; the two bytes may also arrive in two frames. A client must not send the raw byte (e.g. `0x85`) alone in a TEXT frame: it is not valid UTF-8 (RFC 6455).
+- **Send each extended realtime command alone in its frame.** The pair `0xC2` + realtime byte is a realtime command only when it starts the line **and** ends the frame; followed by anything else in the same frame, it is text. The bytes are the same as for the text characters `¡` `¢` `£` `¤` (U+00A1–U+00A4), so this is how `¡Hola` or `£5` stay text. `0xA5`–`0xBF` (`¥` … `¿`) are always text. A UTF-8 lead byte (`0xC2`–`0xF4`) is never taken as realtime on its own, so a line starting with an accented character (`é` = `C3 A9`) is text.
+- Single-byte characters (`?` `!` `~` `0x18`) only need to start the line. Sent while a line is still incomplete (no `\n` or `\r` yet), a realtime command is added to that line. **ESP3D difference:** ESP3D sends an incomplete line after a short flush delay, so a realtime command sent after that delay is again at the start of a line.
+- With another firmware target, these characters are ordinary text.
+- A guest receives the usual refusal (see [Authentication](#authentication-1)).
+- HTTP `/command?cmd=` applies the same rule: `cmd` is exactly a single realtime character, or exactly `0xC2` + a realtime byte `0x80`–`0xA4` (URL-encoded `%C2%85` for jog cancel); it is sent with no line ending and without the `0xC2`.
+- **ESP3D difference:** the CNC targets are grbl and grblHAL (no FluidNC target). ESP3D has no queue towards the machine: a realtime command is written to the controller link at once.
 
 **Server → client TEXT:**
 - Answers to the commands of this socket are sent to this socket only, also to a guest (e.g. `Wrong password`).
@@ -430,8 +471,9 @@ Clients **must** assume no binary file-transfer support until check **(2)** succ
 
 **Connection:**
 - Path: `/wsdata` (distinct from `/ws`).
-- Subprotocol: negotiate `esp3d-v1`. A client that does not offer it must not get a working V1 channel.
-  - **ESP-IDF behavior:** the handshake is still accepted when the client offers another subprotocol, but the response then carries no `Sec-WebSocket-Protocol` header, so standard clients (browsers, Python `websockets`) close the connection themselves.
+- Subprotocol: negotiate `esp3d-v1` only — one subprotocol per endpoint, a library limit (see [One subprotocol per endpoint](#one-subprotocol-per-endpoint-library-limit)).
+  - **ESP-IDF behavior (ESP3D-X):** the handshake is accepted whatever the client offers. The reply carries `Sec-WebSocket-Protocol: esp3d-v1` only when the client offered it. A client offering no subprotocol gets the full channel (TEXT + V1 binary); a client offering only other names gets no header and closes the connection itself (standard clients: browsers, Python `websockets`).
+  - **arduinoWebSockets behavior (ESP3D):** the handshake is accepted whatever the client offers. The reply carries `Sec-WebSocket-Protocol: esp3d-v1` as soon as the client offered any name, without comparing it; a client offering only other names therefore receives a name it did not offer and closes the connection itself.
   - **ESP-IDF 5.4.3 pitfall:** `httpd_ws_get_response_subprotocol()` compares only the first 4 characters (`sizeof` of a pointer), so `esp3d-v2` would be accepted as `esp3d-v1`. A future subprotocol name must differ in its first 4 characters, or be checked by the firmware itself.
 - Send one TEXT welcome frame immediately after accept.
 - Answer WebSocket ping / close control frames (ESP-IDF: `handle_ws_control_frames = false` lets httpd do it; with `true` the handler must answer them itself).
@@ -456,16 +498,15 @@ python tools/websocket/ws_transfer_test.py --host <ip> --port <port> roundtrip <
 python tools/websocket/ws_transfer_test.py --host <ip> --port <port> timeout /fs
 ```
 
-Browser: [`tools/websocket/wsterm.html`](../../tools/websocket/wsterm.html) — profile **Data /wsdata (V1 tools)**.
-Other utilities: [`docs/guides/tools.md`](../guides/tools.md).
+Browser: `tools/websocket/wsterm.html` (ESP3D and ESP3D-X repositories) — profile **Data /wsdata (V1 tools)**.
+Other utilities: ESP3D-X repository, `docs/guides/tools.md`.
 
-### Reference implementation
+### Reference implementations
 
-- Server: `main/modules/websocket_server/esp3d_ws_data_service.cpp` / `.h`
-- Constants: `WS_OP_*`, `WS_STATUS_*`, `WS_BINARY_PROTOCOL_V1`
-- Packet size: `ESP3D_WS_TRANSFER_PACKET_SIZE`
+- **ESP3D-X** server: `main/modules/websocket_server/esp3d_ws_data_service.cpp` / `.h`. Constants: `WS_OP_*`, `WS_STATUS_*`, `WS_BINARY_PROTOCOL_V1`. Packet size: `ESP3D_WS_TRANSFER_PACKET_SIZE`.
+- **ESP3D** server: `esp3d/src/modules/websocket/websocket_server.cpp` / `.h`. Same constants: `ESP3D_WS_TRANSFER_PACKET_SIZE`, `ESP3D_WS_TRANSFER_TIMEOUT_MS`.
 
-### Client note
+### Client note (ESP3D-X)
 
 The pendant's WebSocket **client** build targets text streaming to the CNC; it does **not** implement the V1 binary file-transfer client. Third-party servers on the machine tool can implement this document so PC or phone clients perform file transfer over `ws://`.
 
@@ -475,4 +516,6 @@ The pendant's WebSocket **client** build targets text streaming to the CNC; it d
 *Updated 2026-11-29 — aligned on the ESP3D-X implementation: SD without size, DS with size, NK, packet numbering, CM abort owner-only, little-endian length in every frame drawing. Then, same day: RS during a transfer carries path + name again (implemented), aborted upload removes the partial file, UP sequence check, EU size check, NK part of V1 (not optional), one `/wsdata` client at a time + `session expired` + wrong password keeps the level (aligned on ESP3D). ESP3D still answers RS with state + `1` during a transfer; it will align later.*
 *Updated 2026-11-29 (review pass) — behavior that was only in the code is now written down: `/ws` single client and id exchange, `PING` detection, units, line endings; `/wsdata` welcome forms, line buffer (512 bytes, `\r\n`), TEXT routing, one V1 frame per message, file system held, existing directory required, RS path split, NK any id. Fixed: `/wsdata` now answers WebSocket ping / close control frames. Added: 30 s transfer inactivity timeout (stalled client: transfer aborted, partial upload removed).*
 *Updated 2026-11-29 (ESP3D answer, `discussions-consensus/`) — `/ws`: `PING:` is read-only (no session refresh), `PONG` when `[ESP510]HTTP=0` (was `PING:0:0`, which disconnected the WebUI), closing rule on expiry, TEXT commands = ESP3D difference. `/wsdata`: welcome ends with `\n`, empty lines ignored for every client, server TEXT frames always valid UTF-8. Then (second ESP3D answer): welcome names the server firmware, ESP3D flush delay noted as a difference.*
-*Updated 2026-12-01 — ESP3D implements the complete V1 binary protocol (`esp3d/src/modules/websocket/websocket_server.cpp`): download (`SD`/`DS`/`DP`/`PD`/`NK`/`ED`/`DE`), `RS` with path + name + total + processed + last id during a transfer, `UP` resend / sequence check, `EU` size check, partial upload removed on abort, existing directory required, 30 s transfer timeout. Same constants: `ESP3D_WS_TRANSFER_PACKET_SIZE`, `ESP3D_WS_TRANSFER_TIMEOUT_MS`.*
+*Updated 2026-12-01 — ESP3D implements the complete V1 binary protocol (`esp3d/src/modules/websocket/websocket_server.cpp`): download (`SD`/`DS`/`DP`/`PD`/`NK`/`ED`/`DE`), `RS` with path + name + total + processed + last id during a transfer, `UP` resend / sequence check, `EU` size check, partial upload removed on abort, existing directory required, 30 s transfer timeout. Same constants: `ESP3D_WS_TRANSFER_PACKET_SIZE`, `ESP3D_WS_TRANSFER_TIMEOUT_MS`. Same day (ESP3D-X subprotocol note): one subprotocol per endpoint, ESP-IDF and arduinoWebSockets handshake replies, client rules.*
+*Updated 2026-12-04 — realtime commands on `/wsdata` TEXT and HTTP `/command`: start of a line only, `0xC2` UTF-8 prefix dropped (ESP3D-WEBUI note, ESP3D-X note `esp3dx_note_realtime_rx_2026-12-04.md`). ESP3D applies the start-of-line rule too; the extended range is still being discussed. The ESP3D and ESP3D-X copies are merged into this master copy, kept in esp3d.io.*
+*Updated 2026-12-04 (later) — extended range decided by the maintainer: `0x80`–`0xA4` for both servers (`0xA5`–`0xBF` are text). The `0xC2` pair is realtime only when sent alone (starts the line and ends the frame), so `¡` `¢` `£` `¤` stay text; HTTP `cmd` must be exactly the pair. Note `esp3dx_note_spec_realtime_range_2026-12-04.md`. Then ESP3D applies the "ends the frame" condition too (note `esp3d_answer_esp3dx_realtime_rx_2026-12-04.md`): the ESP3D difference about it is removed.*

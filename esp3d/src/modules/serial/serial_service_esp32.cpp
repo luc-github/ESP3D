@@ -97,7 +97,11 @@ void ESP3DSerialService::receiveCb() {
   if (xSemaphoreTake(_mutex, portMAX_DELAY)) {
     // Get expected len of data
     size_t count = Serials[_serialIndex]->available();
-    
+    // bytes from the controller (output client) are never split into realtime
+    // commands; the serial bridge is a text client: realtime command at the
+    // start of a line only
+    bool isTextClient = (_origin != esp3d_commands.getOutputClient());
+
     //loop until each byte is handled
     while (count > 0) {
       int data = Serials[_serialIndex]->read();
@@ -111,12 +115,15 @@ void ESP3DSerialService::receiveCb() {
       count--;
       _buffer[_buffer_size] = (uint8_t)data;
       //check what next step is
-      if (esp3d_string::isRealTimeCommand(_buffer[_buffer_size])) {
+      if (isTextClient &&
+          esp3d_string::isLineStartRealTimeCommand(
+              _buffer[_buffer_size], _buffer, _buffer_size, count == 0)) {
         flushChar(_buffer[_buffer_size]);
-        _buffer[_buffer_size] = '\0'; //remove realtime command from buffer
+        _buffer_size = 0;  // drop the 0xC2 UTF-8 prefix, if any
+        _buffer[0] = '\0';
       } else {
         _buffer_size++;
-        if (_buffer_size > ESP3D_SERIAL_BUFFER_SIZE || _buffer[_buffer_size - 1] == '\n') {
+        if (_buffer_size >= ESP3D_SERIAL_BUFFER_SIZE || _buffer[_buffer_size - 1] == '\n') {
           flushBuffer();
         }
       }

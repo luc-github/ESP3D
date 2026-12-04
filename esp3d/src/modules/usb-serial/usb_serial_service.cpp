@@ -173,13 +173,20 @@ void ESP3DUsbSerialService::receiveCb(const uint8_t *data, size_t data_len,
     return;
   }
   if (xSemaphoreTake(_buffer_mutex, portMAX_DELAY) == pdTRUE) {
+    // bytes from the controller (output client) are never split into
+    // realtime commands; otherwise this is a text client: realtime command at
+    // the start of a line only
+    bool isTextClient = (_origin != esp3d_commands.getOutputClient());
     for (size_t i = 0; i < data_len; i++) {
-      if (esp3d_string::isRealTimeCommand(data[i])) {
+      if (isTextClient &&
+          esp3d_string::isLineStartRealTimeCommand(
+              data[i], _buffer, _buffer_size, i == data_len - 1)) {
+        _buffer_size = 0;
         flushChar(data[i]);
       } else {
         _buffer[_buffer_size] = data[i];
         _buffer_size++;
-        if (_buffer_size > ESP3D_USB_SERIAL_BUFFER_SIZE ||
+        if (_buffer_size >= ESP3D_USB_SERIAL_BUFFER_SIZE ||
             _buffer[_buffer_size - 1] == '\n') {
           flushBuffer();
         }

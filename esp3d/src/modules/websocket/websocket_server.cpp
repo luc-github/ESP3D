@@ -474,13 +474,19 @@ void WebSocket_Server::push2RXbuffer(uint8_t *sbuf, size_t len) {
   }
   for (size_t i = 0; i < len; i++) {
     _lastRXflush = millis();
-    if (esp3d_string::isRealTimeCommand(sbuf[i])) {
+    // realtime command at the start of a line only; a TEXT frame is UTF-8, so
+    // a browser sends 0x80-0xA4 as 0xC2 + the byte, realtime only when it
+    // ends the frame: the 0xC2 (maybe from the previous frame) is dropped with
+    // the emptied line buffer (protocol V1)
+    if (esp3d_string::isLineStartRealTimeCommand(sbuf[i], _RXbuffer,
+                                                 _RXbufferSize, i == len - 1)) {
+      _RXbufferSize = 0;
       flushRXChar(sbuf[i]);
     } else {
       _RXbuffer[_RXbufferSize] = sbuf[i];
       _RXbufferSize++;
       // a line ends at \n or \r (protocol V1)
-      if (_RXbufferSize > RXBUFFERSIZE ||
+      if (_RXbufferSize >= RXBUFFERSIZE ||
           _RXbuffer[_RXbufferSize - 1] == '\n' ||
           _RXbuffer[_RXbufferSize - 1] == '\r') {
         flushRXbuffer();
