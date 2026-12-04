@@ -2,7 +2,7 @@
 
 Oct 27, 2026 · @Luc LEBOSSE
 
-**Target release:** ESP3D-X `2.0.0a15` (see [release_plan.md](../roadmap/release_plan.md)). Not started: a14 is frozen to tests and bug fixes.
+**Target release:** ESP3D-X `2.0.0a15` (see ESP3D-X `docs/roadmap/release_plan.md`). Not started: a14 is frozen to tests and bug fixes.
 
 ## Overview
 
