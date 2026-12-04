@@ -49,7 +49,7 @@ uint8_t AuthenticationService::_current_nb_ip = 0;
 #define MAX_AUTH_IP 10
 // #define ALLOW_MULTIPLE_SESSIONS
 
-// check authentification
+// check authentication
 ESP3DAuthenticationLevel AuthenticationService::getAuthenticatedLevel(
     const char *pwd, ESP3DMessage *esp3dmsg) {
 #ifdef AUTHENTICATION_FEATURE

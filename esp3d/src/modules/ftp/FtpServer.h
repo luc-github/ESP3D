@@ -68,7 +68,7 @@ enum ftpTransfer {
 };  //  listing for machine processing
 
 enum ftpDataConn {
-  FTP_NoConn = 0,  // No data connexion
+  FTP_NoConn = 0,  // No data connection
   FTP_Pasive,      // Pasive type
   FTP_Active
 };  // Active type
@@ -129,9 +129,9 @@ class FtpServer {
   FTP_CLIENT client;
   FTP_CLIENT data;
 
-  ftpCmd cmdStage;            // stage of ftp command connexion
-  ftpTransfer transferStage;  // stage of data connexion
-  ftpDataConn dataConn;       // type of data connexion
+  ftpCmd cmdStage;            // stage of ftp command connection
+  ftpTransfer transferStage;  // stage of data connection
+  ftpDataConn dataConn;       // type of data connection
 
   // uint8_t  __attribute__((packed, aligned(4))) // need to be aligned to 32bit
   // for Esp8266 SPIClass::transferBytes()

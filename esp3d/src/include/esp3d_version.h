@@ -22,7 +22,7 @@
 #define _VERSION_ESP3D_H
 
 // version and sources location
-#define FW_VERSION_NUMBER "3.1.4"
+#define FW_VERSION_NUMBER "3.2.0"
 // log is development only: show it in version to avoid deploying it
 // (configuration.h is included before this file by esp3d_config.h)
 #if defined(ESP_LOG_FEATURE)
