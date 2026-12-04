@@ -1,0 +1,3 @@
+# Shared docs: byte-identical copies of the esp3d.io masters (see
+# discussions-consensus rules). Always LF, whatever core.autocrlf says.
+docs/**/*.md text eol=lf
