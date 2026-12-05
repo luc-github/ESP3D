@@ -1,8 +1,6 @@
-# SD Card Sharing Mechanism — V2.3
+# SD Card Sharing Mechanism — V2.4
 
 Implementation reference for the shared SD mechanism.
-For the V1.0 ESP3D mechanism, see [shared_sd_mechanism_V1.0.md](shared_sd_mechanism_V1.0.md).
-For the design discussion and rationale, see [discussion_shared_sd_mechanism.md](discussion_shared_sd_mechanism.md).
 
 ## Changelog V2.0 → V2.2
 
@@ -17,6 +15,17 @@ For the design discussion and rationale, see [discussion_shared_sd_mechanism.md]
 | Accuracy | Constant names updated to match actual `board_config.h` values |
 | Accuracy | `_beginShared()` documented (was missing from V2.0) |
 | Accuracy | Watchdog integrated in `accessFS()` (not a separate `handle()`) |
+
+## Changelog V2.3 → V2.4
+
+| Point | Change |
+|-------|--------|
+| Watchdog criterion | Fires only when the SD is `busy` **and no file is open** for `SD_WATCHDOG_MS`. An open file keeps the SD held, whatever the activity (stream running or paused, upload, download). A file never closed is a bug: the watchdog does not hide it |
+| Timer | `_acquireTimestamp` = time of acquisition, or time the last open file was closed. No reset on `read()` / `write()` / `readdir()` and no periodic refresh needed for the watchdog |
+| Open-file count | New `_openFileCount`: `open()` +1, `close()` −1 |
+| Project differences | ESP3D: check in the main loop `handle()`. ESP3D-X: watchdog compiled only with SD sharing |
+| Manual release | `[ESP200]` release command named, with each project's keyword |
+| Links | Broken links to `shared_sd_mechanism_V1.0.md` and `discussion_shared_sd_mechanism.md` removed |
 
 ## Changelog V2.2 → V2.3
 
@@ -60,7 +69,7 @@ For the design discussion and rationale, see [discussion_shared_sd_mechanism.md]
 1. **Single source of truth**: one state enum fully describes SD bus ownership.
 2. **Atomic transitions**: software state and GPIO state are always changed together.
 3. **Safe by default**: any transition to ESP is refused if the MCU is active, regardless of firmware.
-4. **Self-recovery**: a watchdog in `accessFS()` forces release if an access is held too long.
+4. **Self-recovery**: a watchdog forces release when the SD is held (`busy`) with no file open for `SD_WATCHDOG_MS`. An open file keeps the SD held; a file that is never closed is a bug, and the watchdog does not hide it.
 5. **Firmware extensibility**: all MCU interactions are registered callbacks — no `#ifdef` firmware type in the sharing logic.
 6. **Three-callback model**: query (is MCU busy?), release hook (tell MCU to unmount), remount hook (tell MCU to remount). Each is independent and optional.
 7. **Hardware isolation via callbacks**: board-specific SPI bus teardown/reinit (FYSETC) is registered as release/remount callbacks, not hardcoded in the sharing logic.
@@ -104,7 +113,7 @@ All defines live in `board_config.h` for the active target board.
 #define SD_SHARED_MUX_ESP_VALUE     0             // LOW  = ESP owns the SD bus
 #define SD_SHARED_MUX_IDLE_VALUE    1             // HIGH = MCU owns the SD bus (explicit, never !)
 #define SD_SHARED_SWITCH_DELAY_MS   10            // Multiplexer stabilization delay in ms
-#define SD_WATCHDOG_MS              300000        // SD access watchdog timeout in ms (0 = disabled)
+#define SD_WATCHDOG_MS              300000        // Busy with no open file for this long → forced release, ms (0 = disabled)
 
 /* CS Sense — passive MCU activity detection (FYSETC) */
 #define SD_CS_SENSE_PIN             GPIO_NUM_32   // Omit or GPIO_NUM_NC if not present
@@ -164,7 +173,8 @@ private:
   bool _enableSharedSD();
   bool _disableSharedSD();
   SharedSDState _sharedState;
-  uint64_t      _acquireTimestamp;      // µs from esp_timer_get_time() / 1000
+  uint64_t      _acquireTimestamp;      // ms (esp_timer_get_time() / 1000): acquisition, or last open file closed
+  uint8_t       _openFileCount;         // open(): +1, close(): -1 — 0 = no open file
   IsMCUBusyFn   _mcuBusyCallback;
   SDActionFn    _mcuReleaseCallback;
   SDActionFn    _mcuRemountCallback;
@@ -371,17 +381,18 @@ bool ESP3DSd::_disableSharedSD() {
 
 ## 8. `accessFS()`
 
-The watchdog check runs at the top of every `accessFS()` call — no separate `handle()` required.
+The watchdog check runs at the top of every `accessFS()` call. It releases the SD only when it is held with no open file for `SD_WATCHDOG_MS`.
 
 ```cpp
 bool ESP3DSd::accessFS(ESP3DFileSystemType FS, const char *vfs_path) {
   (void)FS;
 
 #if defined(SD_WATCHDOG_MS) && SD_WATCHDOG_MS > 0
-  // Watchdog: fires on any stuck _state == busy, regardless of sharing.
-  // Timer reset on every open() / close() / readdir() — measures inactivity.
+  // Watchdog: fires when the SD is busy with no open file for SD_WATCHDOG_MS.
+  // _acquireTimestamp = acquisition time, or the time the last open file was closed.
+  // An open file keeps the SD held: a file never closed is a bug, not hidden here.
   // Design limitation: fires only on the next accessFS() call.
-  if (_state == ESP3DSdState::busy) {
+  if (_state == ESP3DSdState::busy && _openFileCount == 0) {
     uint64_t elapsed = (esp_timer_get_time() / 1000) - _acquireTimestamp;
     if (elapsed > SD_WATCHDOG_MS) {
       esp3d_log_e("SD watchdog after %llu ms, forcing release", elapsed);
@@ -410,6 +421,14 @@ bool ESP3DSd::accessFS(ESP3DFileSystemType FS, const char *vfs_path) {
   return true;
 }
 ```
+
+**Counting open files:** `open()` adds one to `_openFileCount` and `close()` removes one; when it comes back to 0, `close()` sets `_acquireTimestamp` to the current time. Every file must be closed through the SD class: a direct `fclose()` on a file opened by `open()` leaves the count above 0, and the SD stays held.
+
+**Manual release:** the `[ESP200]` release command forces `releaseFS()` (ESP3D: `RELEASESD`, ESP3D-X: `RELEASE`). Neither closes open files today; each project decides what its command does with them.
+
+**ESP3D difference:** the watchdog is checked in `ESP_SD::handle()`, called from the main loop, not in `accessFS()`, so the "next `accessFS()` call" limitation does not apply. Open files are counted from the driver's file table (`tSDFile_handle[ESP_MAX_SD_OPENHANDLE]`, a free slot is `!tSDFile_handle[i]`).
+
+**ESP3D-X:** the watchdog is compiled only with SD sharing; without sharing, `SD_WATCHDOG_MS` has no effect. A board without sharing may set it to 0 so that its value does not suggest an active watchdog.
 
 ---
 
@@ -736,7 +755,7 @@ The safest approach is FatFS direct unmount before lowering `MCU_SD_BUSY`.
 | `_beginShared()` — GPIO init, CS sense auto-callback | ✅ |
 | `_enableSharedSD()` — concurrency check, busy check, release hook, GPIO switch | ✅ |
 | `_disableSharedSD()` — GPIO restore, D1/D2 isolation restore, remount hook | ✅ |
-| Watchdog in `accessFS()` + `_resetWatchdog()` on `open()` / `close()` / `readdir()` | ✅ |
+| Watchdog in `accessFS()`: busy with no open file (`_openFileCount`) — V2.4 rule | ⏳ not implemented yet (ESP3D, ESP3D-X) |
 | `IsMCUBusyFn` / `SDActionFn` types | ✅ |
 | `setMCUBusyCallback()` / `setMCUReleaseCallback()` / `setMCURemountCallback()` | ✅ |
 | ESP-IDF API throughout (`gpio_config`, `gpio_set_level`, `vTaskDelay`, `esp_timer_get_time`) | ✅ |
@@ -757,4 +776,4 @@ The safest approach is FatFS direct unmount before lowering `MCU_SD_BUSY`.
 
 ---
 
-*Document: shared_sd_mechanism_V2.0.md (revision V2.3) — 2026-05-13*
+*Revision V2.4 — 2026-12-05*

@@ -4,7 +4,7 @@
 >
 > **Next version:** V2 (`esp3d-v2`, one endpoint for WebUI and tools, compatibility break with ESP3D V4) is being drafted in the ESP3D-X repository, `docs/ongoing_reflection/websockets_protocol_V2_0_draft.md`. Not implemented.
 >
-> **Master copy:** this file, in the esp3d.io repository (`esp3d-starlight/docs/websockets_protocol_V1_0.md`). It is the only place where the spec is edited. ESP3D (`docs/websockets_protocol_V1_0.md`) and ESP3D-X (`docs/architecture/websockets_protocol_V1_0.md`) keep an identical copy. Do not edit those copies: change this file, then copy it to both repositories. Changes are agreed beforehand in the `discussions-consensus/` folders. Behavior that differs between the two servers is marked **ESP3D difference** or **ESP3D-X**.
+> **Master copy:** this file, in the esp3d.io repository under `esp3d-starlight/docs/`. It is the only place where the spec is edited. The projects that keep a copy, and where, are listed in the map (`esp3d-starlight/docs/README.md`). A copy is never edited: change this file by the master change process of `inter_project_rules.md` (rule 3.2), then each project copies it again. Behavior that differs between the two servers is marked **ESP3D difference** or **ESP3D-X**.
 
 There are **two separate WebSocket endpoints** on the same HTTP port. They use **different URI paths and subprotocols**; a client **must** use the correct pair. Negotiating the wrong subprotocol or path means the connection is handled by the **wrong** service — file transfer will **not** work.
 
