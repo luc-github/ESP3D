@@ -1,4 +1,4 @@
-# SD Card Sharing Mechanism — V2.2
+# SD Card Sharing Mechanism — V2.3
 
 Implementation reference for the shared SD mechanism.
 For the V1.0 ESP3D mechanism, see [shared_sd_mechanism_V1.0.md](shared_sd_mechanism_V1.0.md).
@@ -18,13 +18,23 @@ For the design discussion and rationale, see [discussion_shared_sd_mechanism.md]
 | Accuracy | `_beginShared()` documented (was missing from V2.0) |
 | Accuracy | Watchdog integrated in `accessFS()` (not a separate `handle()`) |
 
+## Changelog V2.2 → V2.3
+
+| Point | Change |
+|-------|--------|
+| Watchdog decoupled from sharing | `ESP3D_SD_SHARED_FEATURE` guard removed — watchdog now active on any `_state == busy` |
+| Conditional `_disableSharedSD()` | Called from the watchdog only if `ESP3D_SD_SHARED_FEATURE` |
+| `_acquireTimestamp` moved out of sharing | Member always present, initialized in `accessFS()` after acquisition |
+| `SD_SHARED_WATCHDOG_MS` → `SD_WATCHDOG_MS` | Renamed to reflect its actual scope (SD access, not sharing) |
+| Value 30,000 ms → 300,000 ms | 5 min of inactivity, consistent with the reset on open/close/readdir |
+
 ## Changelog V2.1 → V2.2
 
 | Point | Change |
 |-------|--------|
-| Race condition (code + doc) | `_sharedState = ACQUIRING` déplacé **avant** `_mcuReleaseCallback()` — ferme la fenêtre de concurrence quand le callback est bloquant (Option B UART) |
-| Watchdog limitation (doc) | Note ajoutée : le watchdog ne se déclenche que sur le prochain `accessFS()` |
-| CS Sense overwrite (doc) | Note ajoutée sur `setMCUBusyCallback()` et en section 10 : les callbacks ne s'accumulent pas, `setMCUBusyCallback()` écrase l'auto-registration de `_beginShared()` |
+| Race condition (code + doc) | `_sharedState = ACQUIRING` moved **before** `_mcuReleaseCallback()` — closes the race window when the callback is blocking (UART Option B) |
+| Watchdog limitation (doc) | Note added: the watchdog only triggers on the next `accessFS()` call |
+| CS Sense overwrite (doc) | Note added on `setMCUBusyCallback()` and in section 10: callbacks do not accumulate, `setMCUBusyCallback()` overwrites `_beginShared()`'s auto-registration |
 
 ---
 
@@ -94,7 +104,7 @@ All defines live in `board_config.h` for the active target board.
 #define SD_SHARED_MUX_ESP_VALUE     0             // LOW  = ESP owns the SD bus
 #define SD_SHARED_MUX_IDLE_VALUE    1             // HIGH = MCU owns the SD bus (explicit, never !)
 #define SD_SHARED_SWITCH_DELAY_MS   10            // Multiplexer stabilization delay in ms
-#define SD_SHARED_WATCHDOG_MS       30000         // Watchdog timeout in ms (0 = disabled)
+#define SD_WATCHDOG_MS              300000        // SD access watchdog timeout in ms (0 = disabled)
 
 /* CS Sense — passive MCU activity detection (FYSETC) */
 #define SD_CS_SENSE_PIN             GPIO_NUM_32   // Omit or GPIO_NUM_NC if not present
@@ -120,7 +130,7 @@ the software state machine and callbacks remain active.
 | `ESP_FLAG_SHARED_SD_VALUE` | `SD_SHARED_MUX_ESP_VALUE` | Level = ESP owns the bus |
 | `ESP_FLAG_SHARED_SD_IDLE_VALUE` | `SD_SHARED_MUX_IDLE_VALUE` | Level = MCU owns the bus |
 | `ESP_SHARED_SD_SWITCH_DELAY_MS` | `SD_SHARED_SWITCH_DELAY_MS` | Mux stabilization delay |
-| `ESP_SHARED_SD_WATCHDOG_MS` | `SD_SHARED_WATCHDOG_MS` | Watchdog timeout |
+| `ESP_SHARED_SD_WATCHDOG_MS` | `SD_WATCHDOG_MS` | SD access watchdog timeout |
 
 The `ESP_FLAG_` prefix was the Arduino ESP3D convention (V1.0). The IDF implementation uses
 the `SD_SHARED_*` prefix, consistent with the `SD_*` grouping in `board_config.h`.
@@ -367,16 +377,17 @@ The watchdog check runs at the top of every `accessFS()` call — no separate `h
 bool ESP3DSd::accessFS(ESP3DFileSystemType FS, const char *vfs_path) {
   (void)FS;
 
-#if ESP3D_SD_SHARED_FEATURE && defined(SD_SHARED_WATCHDOG_MS) && SD_SHARED_WATCHDOG_MS > 0
-  // Watchdog: force-release if ESP has held the SD too long (e.g. after a crash/exception).
-  // Design limitation: fires only on the next accessFS() call. If no new access is
-  // attempted (e.g. only the blocked task uses SD), the watchdog never triggers.
-  // Acceptable for this project — add a periodic timer if stricter recovery is needed.
-  if (_state == ESP3DSdState::busy && _sharedState == SharedSDState::ESP_OWNS) {
+#if defined(SD_WATCHDOG_MS) && SD_WATCHDOG_MS > 0
+  // Watchdog: fires on any stuck _state == busy, regardless of sharing.
+  // Timer reset on every open() / close() / readdir() — measures inactivity.
+  // Design limitation: fires only on the next accessFS() call.
+  if (_state == ESP3DSdState::busy) {
     uint64_t elapsed = (esp_timer_get_time() / 1000) - _acquireTimestamp;
-    if (elapsed > SD_SHARED_WATCHDOG_MS) {
-      esp3d_log_e("SharedSD watchdog after %llu ms, forcing release", elapsed);
+    if (elapsed > SD_WATCHDOG_MS) {
+      esp3d_log_e("SD watchdog after %llu ms, forcing release", elapsed);
+#if ESP3D_SD_SHARED_FEATURE
       _disableSharedSD();
+#endif
       _state = ESP3DSdState::idle;
     }
   }
@@ -394,6 +405,7 @@ bool ESP3DSd::accessFS(ESP3DFileSystemType FS, const char *vfs_path) {
   }
 #endif
 
+  _acquireTimestamp = esp_timer_get_time() / 1000;
   _state = ESP3DSdState::busy;
   return true;
 }
@@ -724,7 +736,7 @@ The safest approach is FatFS direct unmount before lowering `MCU_SD_BUSY`.
 | `_beginShared()` — GPIO init, CS sense auto-callback | ✅ |
 | `_enableSharedSD()` — concurrency check, busy check, release hook, GPIO switch | ✅ |
 | `_disableSharedSD()` — GPIO restore, D1/D2 isolation restore, remount hook | ✅ |
-| Watchdog in `accessFS()` | ✅ |
+| Watchdog in `accessFS()` + `_resetWatchdog()` on `open()` / `close()` / `readdir()` | ✅ |
 | `IsMCUBusyFn` / `SDActionFn` types | ✅ |
 | `setMCUBusyCallback()` / `setMCUReleaseCallback()` / `setMCURemountCallback()` | ✅ |
 | ESP-IDF API throughout (`gpio_config`, `gpio_set_level`, `vTaskDelay`, `esp_timer_get_time`) | ✅ |
@@ -745,4 +757,4 @@ The safest approach is FatFS direct unmount before lowering `MCU_SD_BUSY`.
 
 ---
 
-*Document: shared_sd_mechanism_V2.0.md (revision V2.2) — 2026-05-12*
+*Document: shared_sd_mechanism_V2.0.md (revision V2.3) — 2026-05-13*
