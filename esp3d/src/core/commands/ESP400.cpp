@@ -118,10 +118,10 @@ const char* EthFallbackLabels[] = {"none"
 #endif  // BLUETOOTH_FEATURE
 };
 
-const char* FirmwareLabels[] = {"Unknown", "Grbl", "Marlin", "Smoothieware",
-                                "Repetier"};
+const char* FirmwareLabels[] = {"Unknown",      "Grbl",     "Marlin",
+                                "Smoothieware", "Repetier", "grblHAL"};
 
-const char* FirmwareValues[] = {"0", "10", "20", "40", "50"};
+const char* FirmwareValues[] = {"0", "10", "20", "40", "50", "80"};
 #ifdef NOTIFICATION_FEATURE
 const char* NotificationsLabels[] = {
     "none", "pushover", "email", "telegram", "ifttt", "home-assistant", "WhatsApp"};

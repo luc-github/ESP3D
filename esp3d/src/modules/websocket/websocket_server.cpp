@@ -676,7 +676,7 @@ void WebSocket_Server::flushTXbuffer(void) {
 #if defined(WS_DATA_FEATURE) && \
     (defined(FILESYSTEM_FEATURE) || defined(SD_DEVICE))
 // ---------------------------------------------------------------------------
-// /wsdata binary protocol V1 (docs/websockets_protocol_V1_0.md)
+// /wsdata binary protocol V1 (docs/specs/websockets_protocol_V1.md)
 // frame: opcode (2 ASCII) + payload length (2 bytes LE) + payload
 // ---------------------------------------------------------------------------
 #define WS_V1_NO_ID 0xFFFFFFFF

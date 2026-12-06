@@ -353,6 +353,8 @@ const char *ESP3DSettings::GetFirmwareTargetShortName() {
     response = F("smoothieware");
   } else if (_FirmwareTarget == GRBL) {
     response = F("grbl");
+  } else if (_FirmwareTarget == GRBLHAL) {
+    response = F("grblhal");
   } else {
     response = F("unknown");
   }
@@ -1075,7 +1077,7 @@ bool ESP3DSettings::isValidByteSetting(uint8_t value,
 #endif  // SENSOR_DEVICE
     case ESP_TARGET_FW:
       if (value == REPETIER || value == MARLIN || value == UNKNOWN_FW ||
-          value == SMOOTHIEWARE || value == GRBL) {
+          value == SMOOTHIEWARE || value == GRBL || value == GRBLHAL) {
         return true;
       }
       break;

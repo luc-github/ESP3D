@@ -399,8 +399,7 @@ bool processingFileFunction(const char* section, const char* key,
                          sizeof(SysboolKeysVal) / sizeof(char*), key, value, T,
                          P, b);
     }
-    // Target Firmware None / Marlin / Repetier / MarlinKimbra / Smoothieware /
-    // GRBL
+    // Target Firmware None / Marlin / Repetier / Smoothieware / GRBL / GRBLHAL
     if (!done) {
       if (strcasecmp("TargetFW", key) == 0) {
         T = 'B';
@@ -412,6 +411,8 @@ bool processingFileFunction(const char* section, const char* key,
           b = MARLIN;
         } else if (strcasecmp("GRBL", value) == 0) {
           b = GRBL;
+        } else if (strcasecmp("GRBLHAL", value) == 0) {
+          b = GRBLHAL;
         } else if (strcasecmp("REPETIER", value) == 0) {
           b = REPETIER;
         } else if (strcasecmp("SMOOTHIEWARE", value) == 0) {

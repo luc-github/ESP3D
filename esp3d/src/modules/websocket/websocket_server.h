@@ -35,7 +35,7 @@
 #define WS_PING_INTERVAL 5000
 #define WS_PONG_TIMEOUT 3000
 #define WS_PONG_MAX_MISSED 2
-// /wsdata binary protocol V1 (docs/websockets_protocol_V1_0.md)
+// /wsdata binary protocol V1 (docs/specs/websockets_protocol_V1.md)
 #define ESP3D_WS_PROTOCOL_VERSION 1
 // data bytes per DP packet (download), recommended size for UP (upload)
 #define ESP3D_WS_TRANSFER_PACKET_SIZE 1024
