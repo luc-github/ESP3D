@@ -43,7 +43,7 @@ A specific port can be forced by calling `addESP3DServices(port)` directly.
 | Key | Value |
 |-----|-------|
 | `uri` | `/` |
-| `subprotocol` | `esp3d-v1` (data WebSocket, see [websockets_protocol_V1_0.md](websockets_protocol_V1_0.md)) |
+| `subprotocol` | `esp3d-v1` (data WebSocket, see [specs/websockets_protocol_V1.md](specs/websockets_protocol_V1.md)) |
 
 ---
 
@@ -60,7 +60,7 @@ This service provides device identification and capability discovery. It carries
 | `chip` | e.g. `ESP32-S3` *(ESP32 only)* | `ESP.getChipModel()` |
 | `fw` | `ESP3D` or `ESP3DLib` | compile-time |
 | `ver` | e.g. `3.1.1` | compile-time |
-| `target` | `marlin`, `grbl`, `smoothieware`, `repetier`, `unknown` | runtime (settings) |
+| `target` | `marlin`, `grbl`, `grblhal`, `smoothieware`, `repetier`, `unknown` | runtime (settings) |
 | `sdk` | e.g. `v5.1.2` | `ESP.getSdkVersion()` |
 | `core` | Arduino core version | `ESP3DHal::arduinoVersion()` |
 | `flash` | e.g. `4.00 MB` | `ESP.getFlashChipSize()` |

@@ -3,7 +3,7 @@
 **Status:** working draft — **not** implemented in firmware unless explicitly referenced from code.  
 **Purpose:** define a **single byte-stream** protocol (UART, Bluetooth SPP, BLE UART bridge, etc.) that can **interleave** interactive **commands** and **file-transfer** messages without an exclusive “file mode” vs “command mode”, while staying safe for **embedded RAM** and **binary-safe** parsing.
 
-**Related specs:** WebSocket data channel framing and V1 file semantics are defined in [`websockets_protocol_V1_0.md`](../architecture/websockets_protocol_V1_0.md) and [`esp3d_websocket_protocol_v1.md`](esp3d_websocket_protocol_v1.md). This draft **reuses the same file opcodes and payloads** inside a **wrapper** so **both ends** can share one state machine where practical.
+**Related specs:** WebSocket data channel framing and V1 file semantics are defined in [`websockets_protocol_V1.md`](../specs/websockets_protocol_V1.md) and [`esp3d_websocket_protocol_v1.md`](esp3d_websocket_protocol_v1.md). This draft **reuses the same file opcodes and payloads** inside a **wrapper** so **both ends** can share one state machine where practical.
 
 ### Symmetric peers (serial has no host / client)
 
@@ -48,7 +48,7 @@ All multi-byte integers are **little-endian** unless stated otherwise.
 
 ### 2.1 Integrity — baseline without checksum or CRC (recommended for embedded)
 
-**Default:** the outer frame has **no** checksum and **no** CRC — aligned with **WebSocket V1**, which already documents **no** frame checksum (`../architecture/websockets_protocol_V1_0.md`).
+**Default:** the outer frame has **no** checksum and **no** CRC — aligned with **WebSocket V1**, which already documents **no** frame checksum (`../specs/websockets_protocol_V1.md`).
 
 **Why skip per-frame integrity on constrained MCUs:** any scheme that covers the **whole** payload still needs at least **one linear pass** over up to **1536 bytes** per frame (plus tiny fixed cost). That is usually **smaller** for a simple **checksum** than for **CRC16/CRC32** (no lookup table, a few bytes of code), but it is **not free**, and it is **weaker** than a CRC: e.g. an **8-bit additive** (sum of bytes mod 256, or XOR of all bytes) misses many error patterns (reordered bytes, certain multi-bit flips) that **CRC** would catch far more often. **CRC** adds **more** **CPU** per byte (unless hardware-assisted) and **more** **flash** (bitwise CRC or table-driven implementation). On a **clean UART / SPP** link at modest baud rates, **SOF + fixed header + LEN bounds + V1 sequencing** already turn a lot of corruption into **parse errors**, **illegal opcodes**, or **file-engine rejects**. If end-to-end file integrity matters, **application-level** checks (e.g. hash after complete write, or size/id checks already in V1) often **target the risk** without taxing **every** small **CMD** frame.
 
@@ -72,9 +72,9 @@ All multi-byte integers are **little-endian** unless stated otherwise.
 
 | Value | Name | Payload semantics |
 |-------|------|-------------------|
-| `0x01` | **CMD** | **Command / interactive line.** Typically UTF-8 text (ESP commands, G-code). **Line discipline** is **application-defined**: recommended practice is one logical line per frame, terminated with `\n` or `\r` inside **PAYLOAD**, matching [`websockets_protocol_V1_0.md`](../architecture/websockets_protocol_V1_0.md) text handling where possible. Binary **CMD** payloads are allowed if both peers define them; the framing layer does not interpret them. |
+| `0x01` | **CMD** | **Command / interactive line.** Typically UTF-8 text (ESP commands, G-code). **Line discipline** is **application-defined**: recommended practice is one logical line per frame, terminated with `\n` or `\r` inside **PAYLOAD**, matching [`websockets_protocol_V1.md`](../specs/websockets_protocol_V1.md) text handling where possible. Binary **CMD** payloads are allowed if both peers define them; the framing layer does not interpret them. |
 | `0x02` | **RSP** | **Textual (or opaque) replies** from **either peer** — same rules as **CMD** for line termination. **Optional:** implementations **may** use only **CMD** in both directions and ignore **RSP**; the distinction is for application tagging, not for “who is allowed to send”. |
-| `0x10` | **FILE** | **File-transfer (V1-compatible) block.** **PAYLOAD** is a **complete V1 binary message** as in [`websockets_protocol_V1_0.md`](../architecture/websockets_protocol_V1_0.md): **2-byte ASCII opcode** + **2-byte inner length** + **inner payload**, with **inner total size ≤ 1536** so it fits in one outer frame. The **inner** `SR`, `SU`, `UP`, `EU`, `SD`, `DP`, … formats are **unchanged** from the WebSocket spec. |
+| `0x10` | **FILE** | **File-transfer (V1-compatible) block.** **PAYLOAD** is a **complete V1 binary message** as in [`websockets_protocol_V1.md`](../specs/websockets_protocol_V1.md): **2-byte ASCII opcode** + **2-byte inner length** + **inner payload**, with **inner total size ≤ 1536** so it fits in one outer frame. The **inner** `SR`, `SU`, `UP`, `EU`, `SD`, `DP`, … formats are **unchanged** from the WebSocket spec. |
 
 **Routing rule:** after parsing **LEN** and copying **PAYLOAD**, the receiver **dispatches** by **CLASS** only:
 
@@ -193,7 +193,7 @@ This section is **not normative**. It records **design takeaways** from studying
 | Topic | Typical pain elsewhere | This draft |
 |-------|------------------------|------------|
 | **Command vs file on one wire** | Separate **type** namespaces **per direction** → easy to confuse. | **CLASS** (**CMD** / **FILE**) is **explicit** and **symmetric** (§3, §8). |
-| **File semantics** | Custom opcodes per vendor. | **FILE** wraps **documented V1** (`../architecture/websockets_protocol_V1_0.md`) for reuse with existing tooling/logic. |
+| **File semantics** | Custom opcodes per vendor. | **FILE** wraps **documented V1** (`../specs/websockets_protocol_V1.md`) for reuse with existing tooling/logic. |
 | **Binary safety** | Ad-hoc parsing. | **Fixed header + LEN cap + SOF** (§2). |
 | **Integrity (optional)** | Often **none** on the wire. | **Optional** checksum/CRC **profiles** (§2.1). |
 
