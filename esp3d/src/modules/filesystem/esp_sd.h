@@ -87,9 +87,8 @@ class ESP_SD {
   static void closeAll();
   static uint8_t getSPISpeedDivider() { return _spi_speed_divider; }
   static bool setSPISpeedDivider(uint8_t speeddivider);
-  static void touchWatchdog() {
-    if (_state == ESP_SDCARD_BUSY) _acquireTimestamp = millis();
-  }
+  // True when at least one file or directory handle is open on the SD.
+  static bool hasOpenFile();
 #if SD_DEVICE_CONNECTION == ESP_SHARED_SD
   using IsMCUBusyFn = bool (*)();
   using SDActionFn = void (*)();

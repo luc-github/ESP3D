@@ -108,8 +108,8 @@ label can be: light/framesize/quality/contrast/brightness/saturation/gainceiling
     `[ESP191]<port> json=<no> pwd=<admin password>`
 
 * Get/Set SD Card Status   
-    `[ESP200]<RELEASE> <REFRESH> json=<no> pwd=<user/admin password>`  
-    `RELEASE` will force the release of SD from ESP3D if SD is shared  
+    `[ESP200]<RELEASESD> <REFRESH> json=<no> pwd=<user/admin password>`  
+    `RELEASESD` will force the release of SD from ESP3D if SD is shared: a running SD stream is aborted and all open SD files are closed first  
     `REFRESH` will refresh the SD info is available`  
 
 * Get/Set pin value   
@@ -188,7 +188,7 @@ label can be: light/framesize/quality/contrast/brightness/saturation/gainceiling
         ESP_NOTIFICATION_TOKEN1 332     //251 bytes 250+1 = string  ; warning does not support multibyte char like chinese   
         ESP_NOTIFICATION_TOKEN2 583     //64 bytes 63+1 = string  ; warning does not support multibyte char like chinese    
         ESP_SENSOR_TYPE         647     //1  bytes = flag   
-        ESP_TARGET_FW           648     //1  bytes = flag   
+        ESP_TARGET_FW           648     //1  bytes = flag: 0 unknown, 10 grbl, 20 marlin, 40 smoothieware, 50 repetier, 80 grblhal   
         FREE                    649     //1  bytes = flag   
         FREE                    650     //1  bytes = flag   
         ESP_TIME_SERVER1        651     //129 bytes 128+1 = string  ; warning does not support multibyte char like chinese   
@@ -301,7 +301,8 @@ label can be: light/framesize/quality/contrast/brightness/saturation/gainceiling
     `[ESP790]<Action>=<path> json=<no> pwd=<admin password>`
 
 * FW Informations  
-    `[ESP800]json=<no> pwd=<admin password> <time=YYYY-MM-DDTHH:mm:ss> <tz=+HH:SS> <version=3.0.0-a11> <setup=0/1>`
+    `[ESP800]json=<no> pwd=<admin password> <time=YYYY-MM-DDTHH:mm:ss> <tz=+HH:SS> <version=3.0.0-a11> <setup=0/1>`   
+    Note: `FWTarget` is the target name: `unknown`, `grbl`, `marlin`, `smoothieware`, `repetier` or `grblhal`; `FWTargetID` is its number (0, 10, 20, 40, 50, 80; ESP3DLib: 30, embedded Marlin, name `marlin`)
 
 * Get state / Set Enable / Disable Serial Communication   
     `[ESP900]<ENABLE/DISABLE> json=<no> pwd=<admin/user password>`

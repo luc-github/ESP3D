@@ -36,7 +36,9 @@ ESP_SD::SDActionFn ESP_SD::_mcuReleaseCallback = nullptr;
 ESP_SD::SDActionFn ESP_SD::_mcuRemountCallback = nullptr;
 #endif  // SD_DEVICE_CONNECTION == ESP_SHARED_SD
 
-// Watchdog: force-release if no SD activity for this long (ms). 0 = disabled.
+// Watchdog (shared SD spec V2.4): force-release when the SD is busy with no
+// open file for this long (ms). An open file keeps the SD held: a file that is
+// never closed is a bug, and the watchdog does not hide it. 0 = disabled.
 static constexpr uint32_t SD_WATCHDOG_MS = 300000UL;  // 5 min
 
 #if SD_DEVICE_CONNECTION == ESP_SHARED_SD
@@ -175,10 +177,27 @@ void ESP_SD::releaseFS(uint8_t FS) {
   setState(ESP_SDCARD_IDLE);
 }
 
+bool ESP_SD::hasOpenFile() {
+  for (uint8_t i = 0; i < ESP_MAX_SD_OPENHANDLE; i++) {
+    if (tSDFile_handle[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void ESP_SD::handle() {
-  if (SD_WATCHDOG_MS > 0 && _state == ESP_SDCARD_BUSY &&
-      (millis() - _acquireTimestamp > SD_WATCHDOG_MS)) {
-    esp3d_log_e("SD watchdog: forced release after inactivity timeout");
+  if (SD_WATCHDOG_MS == 0 || _state != ESP_SDCARD_BUSY) {
+    return;
+  }
+  // While a file is open the SD stays held: restart the count, so the timer
+  // measures the time since the SD was taken or since the last file closed.
+  if (hasOpenFile()) {
+    _acquireTimestamp = millis();
+    return;
+  }
+  if (millis() - _acquireTimestamp > SD_WATCHDOG_MS) {
+    esp3d_log_e("SD watchdog: forced release, SD busy with no open file");
     releaseFS();
   }
 }
@@ -231,7 +250,6 @@ size_t ESP_SDFile::write(uint8_t i) {
   if ((_index == -1) || _isdir) {
     return 0;
   }
-  ESP_SD::touchWatchdog();
   return tSDFile_handle[_index].write(i);
 }
 
@@ -239,7 +257,6 @@ size_t ESP_SDFile::write(const uint8_t* buf, size_t size) {
   if ((_index == -1) || _isdir) {
     return 0;
   }
-  ESP_SD::touchWatchdog();
   return tSDFile_handle[_index].write(buf, size);
 }
 
@@ -247,7 +264,6 @@ int ESP_SDFile::read() {
   if ((_index == -1) || _isdir) {
     return -1;
   }
-  ESP_SD::touchWatchdog();
   return tSDFile_handle[_index].read();
 }
 
@@ -255,7 +271,6 @@ size_t ESP_SDFile::read(uint8_t* buf, size_t size) {
   if ((_index == -1) || _isdir) {
     return -1;
   }
-  ESP_SD::touchWatchdog();
   return tSDFile_handle[_index].read(buf, size);
 }
 

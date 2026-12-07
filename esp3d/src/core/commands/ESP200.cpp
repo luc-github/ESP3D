@@ -23,6 +23,9 @@
 #include "../../modules/filesystem/esp_sd.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
+#if defined(GCODE_HOST_FEATURE)
+#include "../../modules/gcode_host/gcode_host.h"
+#endif  // GCODE_HOST_FEATURE
 
 #define COMMAND_ID 200
 // Get SD Card Status
@@ -48,6 +51,15 @@ void ESP3DCommands::ESP200(int cmd_params_pos, ESP3DMessage* msg) {
   }
 #endif  // AUTHENTICATION_FEATURE
   if (releasesd) {
+    // Manual way out (shared SD spec V2.4): stop what still uses the SD, close
+    // every open file, then release, so nothing keeps reading a released SD.
+#if defined(GCODE_HOST_FEATURE)
+    if (esp3d_gcode_host.getStatus() != HOST_NO_STREAM &&
+        esp3d_gcode_host.getFSType() == TYPE_SD_STREAM) {
+      esp3d_gcode_host.abort();
+    }
+#endif  // GCODE_HOST_FEATURE
+    ESP_SD::closeAll();
     ESP_SD::releaseFS();
     ok_msg = "SD card released";
   }
