@@ -146,9 +146,11 @@ bool ESP3DCommands::is_esp_command(uint8_t *sbuf, size_t len) {
   if (starts_with_esp_header(sbuf, len)) {
     return true;
   }
-  // echo command header on some targeted firmware
-  if (len > 6 && memcmp(sbuf, "echo: ", 6) == 0) {
-    return starts_with_esp_header(sbuf + 6, len - 6);
+  // echo command header on some targeted firmware:
+  // Marlin M118 E1 prints "echo:[ESP...]", Smoothieware echo "echo: [ESP...]"
+  if (len > 5 && memcmp(sbuf, "echo:", 5) == 0) {
+    size_t skip = (sbuf[5] == ' ') ? 6 : 5;
+    return starts_with_esp_header(sbuf + skip, len - skip);
   }
   return false;
 }
