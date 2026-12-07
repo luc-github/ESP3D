@@ -124,30 +124,31 @@ ESP3DCommands::ESP3DCommands() {
 
 ESP3DCommands::~ESP3DCommands() {}
 
+// check if buffer starts with "[ESP" and has ']' at index 4 to 7
+// (0 to 3 characters for the command id), never reading past len
+static bool starts_with_esp_header(const uint8_t *sbuf, size_t len) {
+  if (len < 5 || sbuf[0] != '[' || sbuf[1] != 'E' || sbuf[2] != 'S' ||
+      sbuf[3] != 'P') {
+    return false;
+  }
+  for (size_t i = 4; i < len && i < 8; i++) {
+    if (sbuf[i] == ']') {
+      return true;
+    }
+  }
+  return false;
+}
+
 // check if current line is an [ESPXXX] command
 bool ESP3DCommands::is_esp_command(uint8_t *sbuf, size_t len) {
   // TODO
   // M117 should be handled here and transfered to [ESP214] if it is an host
-  if (len < 5) {
-    return false;
-  }
-  if ((char(sbuf[0]) == '[') && (char(sbuf[1]) == 'E') &&
-      (char(sbuf[2]) == 'S') && (char(sbuf[3]) == 'P') &&
-      ((char(sbuf[4]) == ']') || (char(sbuf[5]) == ']') ||
-       (char(sbuf[6]) == ']') || (char(sbuf[7]) == ']'))) {
+  if (starts_with_esp_header(sbuf, len)) {
     return true;
   }
   // echo command header on some targeted firmware
-  if (len >= 14) {
-    if ((char(sbuf[0]) == 'e') && (char(sbuf[1]) == 'c') &&
-        (char(sbuf[2]) == 'h') && (char(sbuf[3]) == 'o') &&
-        (char(sbuf[4]) == ':') && (char(sbuf[5]) == ' ') &&
-        (char(sbuf[6]) == '[') && (char(sbuf[7]) == 'E') &&
-        (char(sbuf[8]) == 'S') && (char(sbuf[9]) == 'P') &&
-        ((char(sbuf[4]) == ']') || (char(sbuf[5]) == ']') ||
-         (char(sbuf[6]) == ']') || (char(sbuf[7]) == ']'))) {
-      return true;
-    }
+  if (len > 6 && memcmp(sbuf, "echo: ", 6) == 0) {
+    return starts_with_esp_header(sbuf + 6, len - 6);
   }
   return false;
 }
