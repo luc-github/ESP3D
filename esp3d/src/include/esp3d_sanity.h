@@ -114,7 +114,8 @@
 /**************************
  * Bluetooth
  * ***********************/
-#if (defined(BLUETOOTH_FEATURE) && !defined(ARDUINO_ARCH_ESP32)) || (defined(BLUETOOTH_FEATURE) && (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32C3)))  
+// Bluetooth serial needs classic Bluetooth: ESP32 only (not S2/S3/C3/C6)
+#if (defined(BLUETOOTH_FEATURE) && !defined(ARDUINO_ARCH_ESP32)) || (defined(BLUETOOTH_FEATURE) && (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)))
 #error Bluetooth is only available for ESP32
 #endif
 // WiFi + Bluetooth stacks do not fit in internal RAM / standard app partition
@@ -129,6 +130,36 @@
 #if defined(ETH_FEATURE) && defined(ARDUINO_ARCH_ESP8266)
 #error Ethernet is not available in ESP8266
 #endif
+#if defined(ETH_FEATURE) && defined(ARDUINO_ARCH_ESP32)
+#if !defined(ESP3D_ETH_PHY_TYPE)
+#error ETH_FEATURE needs ESP3D_ETH_PHY_TYPE
+#endif  // !ESP3D_ETH_PHY_TYPE
+// Only these PHY types have a code path in ethconfig.cpp
+#if ESP3D_ETH_PHY_TYPE == TYPE_ETH_PHY_DM9051 || \
+    ESP3D_ETH_PHY_TYPE == TYPE_ETH_PHY_KSZ8851
+#error This ethernet PHY type is not supported, use TYPE_ETH_PHY_W5500 or a RMII PHY (ESP32)
+#endif  // DM9051 || KSZ8851
+// RMII PHYs need the internal EMAC, ESP32 only
+#if ESP3D_ETH_PHY_TYPE != TYPE_ETH_PHY_W5500 &&                           \
+    (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3) || \
+     defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6))
+#error RMII ethernet PHYs need an ESP32 (EMAC), use TYPE_ETH_PHY_W5500 on S2/S3/C3/C6
+#endif  // RMII outside ESP32
+#if ESP3D_ETH_PHY_TYPE == TYPE_ETH_PHY_W5500
+#if defined(ETHERNET_SPI_USE_SPI) && defined(ETHERNET_SPI_USE_SPI2)
+#if ETHERNET_SPI_USE_SPI == 1 && ETHERNET_SPI_USE_SPI2 == 1
+#error ETHERNET_SPI_USE_SPI and ETHERNET_SPI_USE_SPI2 cannot both be 1
+#endif  // both 1
+#endif  // both defined
+// ETHERNET_SPI_USE_SPI2 uses SPI3_HOST, which C3/C6 do not have
+#if defined(ETHERNET_SPI_USE_SPI2) && \
+    (defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6))
+#if ETHERNET_SPI_USE_SPI2 == 1
+#error ETHERNET_SPI_USE_SPI2 is not available on ESP32 C3/C6, use ETHERNET_SPI_USE_SPI
+#endif  // ETHERNET_SPI_USE_SPI2 == 1
+#endif  // ETHERNET_SPI_USE_SPI2 && C3/C6
+#endif  // W5500
+#endif  // ETH_FEATURE && ARDUINO_ARCH_ESP32
 
 /**************************
  * Hooks
@@ -180,6 +211,14 @@
 #error SDIO is not available in ESP8266
 #endif
 #endif
+// SDIO needs the SD/MMC host: ESP32 and ESP32-S3 only
+#if defined(SD_DEVICE) && defined(ARDUINO_ARCH_ESP32)
+#if SD_DEVICE == ESP_SDIO &&                                    \
+    (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32C3) || \
+     defined(CONFIG_IDF_TARGET_ESP32C6))
+#error SDIO is only available on ESP32 and ESP32-S3, use ESP_SD_NATIVE or ESP_SDFAT2
+#endif  // SDIO on S2/C3/C6
+#endif  // SD_DEVICE && ARDUINO_ARCH_ESP32
 
 #if defined(SD_DEVICE_CONNECTION) && defined(PIN_RESET_FEATURE) && \
     ESP3D_RESET_PIN != -1
