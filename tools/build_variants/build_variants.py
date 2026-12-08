@@ -8,6 +8,7 @@ printed at the end, the exit code is non zero if any variant failed.
 
 Examples:
   python tools/build_variants/build_variants.py --list
+  python tools/build_variants/build_variants.py --coverage
   python tools/build_variants/build_variants.py --tag light
   python tools/build_variants/build_variants.py esp32-network esp8266-mks
   python tools/build_variants/build_variants.py --all --tool pio
@@ -30,9 +31,13 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPT_DIR)
+import variant_coverage  # noqa: E402  (same folder)
+
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 CONFIG_FILE = os.path.join(REPO_ROOT, "esp3d", "configuration.h")
 SKETCH_DIR = os.path.join(REPO_ROOT, "esp3d")
@@ -409,6 +414,11 @@ def build_command(catalog, variant, vdir, clean):
             raise RuntimeError("PlatformIO (pio) not found")
         env["ESP3D_VARIANT_DIR"] = vdir
         env["PLATFORMIO_BUILD_DIR"] = os.path.join(vdir, "pio")
+        # extra board level flags of the variant, added to the env build_flags
+        if variant.get("flags"):
+            env["PLATFORMIO_BUILD_FLAGS"] = variant["flags"]
+        else:
+            env.pop("PLATFORMIO_BUILD_FLAGS", None)
         cmds = []
         if clean:
             cmds.append([pio, "run", "-e", target, "-t", "clean"])
@@ -439,7 +449,7 @@ def build_command(catalog, variant, vdir, clean):
     raise ValueError(f"unknown tool {tool}")
 
 
-def run_variant(catalog, name, variant, clean, verbose):
+def run_variant(catalog, name, variant, clean, verbose, on_line=None):
     vdir = write_config(name, variant["config"])
     log_path = os.path.join(vdir, "build.log")
     result = {"name": name, "tool": variant["tool"], "target": variant["target"],
@@ -464,6 +474,8 @@ def run_variant(catalog, name, variant, clean, verbose):
                 log.write(line)
                 if verbose:
                     sys.stdout.write(line)
+                elif on_line:
+                    on_line()
                 stripped = line.strip()
                 for key, pat in SIZE_PATTERNS:
                     m = pat.search(stripped)
@@ -529,6 +541,8 @@ def apply_history(result):
     if not result["ok"]:
         return
     current = sizes_of(result)
+    # build duration, used to estimate the remaining time of the next runs
+    current["duration"] = result["duration"]
     previous = history.get(result["name"])
     if previous:
         result["delta"] = {k: current[k] - previous[k] for k in SIZE_KEYS
@@ -637,6 +651,126 @@ def save_report(results, md_path=None):
 # Main
 # ---------------------------------------------------------------------------
 
+class Progress:
+    """Progress bar with an estimate of the remaining time.
+
+    The estimate of a variant is its last successful build duration
+    (size_history.json), else the mean of the known durations of the same
+    tool, else a default. On a terminal the bar is redrawn every second; in a
+    log (CI, docker without a tty) one line per variant is printed instead.
+    """
+
+    DEFAULT = {"pio": 120.0, "arduino": 1200.0}
+    WIDTH = 24
+
+    def __init__(self, names, catalog, verbose):
+        self.names = names
+        self.total = len(names)
+        self.verbose = verbose
+        self.live = sys.stdout.isatty() and not verbose
+        history = {}
+        path = os.path.join(OUT_DIR, HISTORY_FILE)
+        if os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    history = json.load(fh)
+            except ValueError:
+                history = {}
+        known = {}
+        for n, h in history.items():
+            v = catalog.VARIANTS.get(n)
+            if v and isinstance(h.get("duration"), (int, float)):
+                known.setdefault(v["tool"], []).append(h["duration"])
+        self.est = {}
+        for n in names:
+            tool = catalog.VARIANTS[n]["tool"]
+            d = (history.get(n) or {}).get("duration")
+            if not isinstance(d, (int, float)):
+                d = (sum(known[tool]) / len(known[tool])) if known.get(tool) \
+                    else self.DEFAULT.get(tool, 120.0)
+            self.est[n] = float(d)
+        self.idx = 0
+        self.name = ""
+        self.t0 = time.time()
+        self.t_variant = self.t0
+        self.done_est = 0.0      # estimates of the finished variants
+        self.done_real = 0.0     # real durations of the finished variants
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.thread = None
+        self.last = 0.0
+
+    def remaining(self):
+        elapsed = time.time() - self.t_variant
+        current = max(self.est.get(self.name, 0.0) - elapsed, 0.0)
+        rest = sum(self.est[n] for n in self.names[self.idx:])
+        # scale by how fast this run is compared with the estimates
+        ratio = (self.done_real / self.done_est) if self.done_est > 0 else 1.0
+        ratio = min(max(ratio, 0.25), 4.0)
+        return (current + rest) * ratio
+
+    def line(self):
+        left = self.remaining()
+        spent = time.time() - self.t0
+        frac = min(spent / (spent + left), 1.0) if spent + left > 0 else 0.0
+        fill = int(frac * self.WIDTH)
+        bar = "#" * fill + "-" * (self.WIDTH - fill)
+        return (f"[{bar}] {int(frac * 100):3d}%  {self.idx}/{self.total} "
+                f"{self.name}  {fmt_time(time.time() - self.t_variant)}  "
+                f"elapsed {fmt_time(spent)}  remaining ~{fmt_time(left)}")
+
+    def draw(self):
+        with self.lock:
+            text = self.line()
+            width = shutil.get_terminal_size((120, 20)).columns - 1
+            sys.stdout.write("\r" + text[:width].ljust(width))
+            sys.stdout.flush()
+
+    def _loop(self):
+        while not self.stop.wait(1.0):
+            self.draw()
+
+    def start(self, name):
+        self.idx += 1
+        self.name = name
+        self.t_variant = time.time()
+        v_est = fmt_time(self.est[name])
+        if self.live:
+            if self.thread is None:
+                self.thread = threading.Thread(target=self._loop, daemon=True)
+                self.thread.start()
+            self.draw()
+        else:
+            print(f"[{self.idx}/{self.total}] {name} (estimate {v_est}, "
+                  f"remaining ~{fmt_time(self.remaining())}) ...",
+                  end="\n" if self.verbose else "", flush=True)
+
+    def tick(self):
+        """Called on each build output line (no-op, the thread redraws)."""
+        return None
+
+    def done(self, res):
+        self.done_est += self.est[self.name]
+        self.done_real += res["duration"]
+        status = f"{'OK' if res['ok'] else 'FAIL'} in {fmt_time(res['duration'])}"
+        if self.live:
+            with self.lock:
+                width = shutil.get_terminal_size((120, 20)).columns - 1
+                sys.stdout.write("\r" + " " * width + "\r")
+                print(f"[{self.idx}/{self.total}] {self.name}: {status}")
+        else:
+            print(f" {status}")
+
+    def finish(self):
+        self.stop.set()
+        if self.thread:
+            self.thread.join(2)
+            width = shutil.get_terminal_size((120, 20)).columns - 1
+            sys.stdout.write("\r" + " " * width + "\r")
+            sys.stdout.flush()
+        print(f"Total build time: {fmt_time(time.time() - self.t0)}")
+
+
 def run_docker(argv):
     """Run this script inside the build container.
 
@@ -705,6 +839,9 @@ def main():
     parser.add_argument("--match", help="variants whose name matches this regex")
     parser.add_argument("--tool", choices=["pio", "arduino"], help="filter by tool")
     parser.add_argument("--list", action="store_true", help="list variants")
+    parser.add_argument("--coverage", action="store_true",
+                        help="print which variants build each configuration "
+                             "value, exit 1 if a value is built by none")
     parser.add_argument("--json", action="store_true",
                         help="print the selection as a JSON list (CI matrix)")
     parser.add_argument("--clean", action="store_true", help="clean before build")
@@ -748,6 +885,11 @@ def main():
         if not ok or not (args.names or args.all or args.tag or args.match):
             return 0 if ok else 1
 
+    if args.coverage:
+        text, missing = variant_coverage.report(catalog, REPO_ROOT)
+        print(text)
+        return 0 if missing == 0 else 1
+
     if args.list:
         names = select(catalog, args) or list(catalog.VARIANTS)
         for n in names:
@@ -772,18 +914,19 @@ def main():
         return 0
 
     results = []
-    total = len(names)
-    for idx, name in enumerate(names, 1):
+    progress = Progress(names, catalog, args.verbose)
+    for name in names:
         variant = catalog.VARIANTS[name]
-        print(f"[{idx}/{total}] {name} ({variant['tool']}:{variant['target']}) ...",
-              end="" if not args.verbose else "\n", flush=True)
-        res = run_variant(catalog, name, variant, args.clean, args.verbose)
+        progress.start(name)
+        res = run_variant(catalog, name, variant, args.clean, args.verbose,
+                          on_line=progress.tick)
         apply_history(res)
         results.append(res)
-        print(f" {'OK' if res['ok'] else 'FAIL'} in {fmt_time(res['duration'])}")
+        progress.done(res)
         save_report(results)
         if not res["ok"] and args.stop_on_error:
             break
+    progress.finish()
 
     print_summary(results)
     save_report(results, args.summary_md)

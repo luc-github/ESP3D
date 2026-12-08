@@ -1,7 +1,7 @@
 name: build-variants
 
 # Pull request (opened, reopened, ready for review), release tag: all variants.
-# Push on a branch: "light" variants only (3 complex variants, no Arduino),
+# Push on a branch: "light" variants only (4 complex variants, one per architecture, no Arduino),
 # this includes new commits on an open pull request.
 # Manual: selection below (Run workflow > "all" for a full run on a PR branch).
 # Variants are defined in tools/build_variants/variants.py

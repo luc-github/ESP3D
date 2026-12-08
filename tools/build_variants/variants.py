@@ -10,8 +10,8 @@ Override values:
   "value"   set the value:  #define KEY value
 
 Tags:
-  light     built on every push to a branch (keep this set small: a few
-            complex variants, no Arduino)
+  light     built on every push to a branch (keep this set small: one
+            complex variant per architecture, no Arduino)
   (all variants are built on pull requests and release tags)
 
 Feature groups are combined instead of one variant per feature: a variant is
@@ -56,11 +56,13 @@ ARDUINO_APP_MAX = {
 }
 
 # ---------------------------------------------------------------------------
-# Feature groups
+# Feature groups (names aligned with the ESP3D-X service options when the
+# feature exists in both firmwares)
 # ---------------------------------------------------------------------------
 
-# Every network service and authentication
-NETWORK_FULL = {
+# Every network service and authentication (ESP3D-X: WEB_SERVICES,
+# WEBDAV_SERVICES, ESP3D_AUTHENTICATION, UPDATE_SERVICE)
+WEB_SERVICES = {
     "AUTHENTICATION_FEATURE": True,
     "TELNET_FEATURE": True,
     "GLOBAL_FILESYSTEM_FEATURE": True,
@@ -69,7 +71,7 @@ NETWORK_FULL = {
     "OTA_FEATURE": True,
 }
 
-# Printer SD card shared with ESP3D
+# Printer SD card shared with ESP3D (ESP3D-X: SD_SHARED_SERVICE)
 SD_SHARED = {
     "SD_DEVICE_CONNECTION": "ESP_SHARED_SD",
     "SD_DEVICE": "ESP_SD_NATIVE",
@@ -79,16 +81,24 @@ SD_SHARED = {
     "WEBDAV_FEATURE": "FS_ROOT",
 }
 
-# SdFat2 library on an SD card only used by ESP3D
-SD_SDFAT2 = {
+# SdFat2 library on an SD card only used by ESP3D (ESP3D-X: SD_CARD_SERVICE)
+SD_CARD_SDFAT2 = {
     "SD_DEVICE_CONNECTION": "ESP_NOT_SHARED_SD",
     "SD_DEVICE": "ESP_SDFAT2",
     "SD_TIMESTAMP_FEATURE": True,
     "FTP_FEATURE": "FS_SD",
 }
 
-# I2C OLED screen + buzzer + I2C sensor + reset pin
-PERIPHERALS_OLED = {
+# Native SD library on an SD card only used by ESP3D
+SD_CARD_NATIVE = {
+    "SD_DEVICE_CONNECTION": "ESP_NOT_SHARED_SD",
+    "SD_DEVICE": "ESP_SD_NATIVE",
+    "SD_TIMESTAMP_FEATURE": True,
+}
+
+# Screen on the ESP board (I2C OLED) + buzzer + I2C sensor + reset pin
+# (ESP3D only: ESP3D-X has TFT_UI_SERVICE)
+ESP_SCREEN_OLED = {
     "DISPLAY_DEVICE": "OLED_I2C_SSD1306_128X64",
     "PRINTER_HAS_DISPLAY": True,
     "BUZZER_DEVICE": True,
@@ -99,6 +109,7 @@ PERIPHERALS_OLED = {
 }
 
 # Everything optional removed: catches code that is not guarded by its feature
+# (ESP3D-X: every option OFF)
 MINIMAL = {
     "HTTP_FEATURE": False,
     "WS_DATA_FEATURE": False,
@@ -123,6 +134,9 @@ DEBUG_LOG = {
     "ESP_BENCHMARK_FEATURE": True,
 }
 
+# Native USB CDC on chips whose PlatformIO env does not enable it (C3, C6)
+USB_CDC_FLAGS = "-DARDUINO_USB_CDC_ON_BOOT=1 -DARDUINO_USB_MODE=1"
+
 
 def merge(*groups):
     result = {}
@@ -131,43 +145,73 @@ def merge(*groups):
     return result
 
 
+def log(output):
+    """Log output at debug level (compiles every log statement)."""
+    return {"ESP_LOG_FEATURE": output, "ESP3D_LOG_LEVEL": "LOG_LEVEL_DEBUG"}
+
+
 # ---------------------------------------------------------------------------
 # Variants
 # ---------------------------------------------------------------------------
 
-def pio(env, config=None, tags=(), desc=""):
+def pio(env, config=None, tags=(), desc="", flags=""):
+    """flags: extra build flags, passed through PLATFORMIO_BUILD_FLAGS and
+    added to the env's build_flags (board level options such as USB CDC)."""
     return {"tool": "pio", "target": env, "config": config or {},
-            "tags": list(tags), "desc": desc}
+            "tags": list(tags), "desc": desc, "flags": flags}
 
 
 def arduino(board, config=None, tags=(), desc=""):
     return {"tool": "arduino", "target": board, "config": config or {},
-            "tags": list(tags), "desc": desc}
+            "tags": list(tags), "desc": desc, "flags": ""}
 
 
+# Per chip: one "<chip>-full" (as many features as fit) and one
+# "<chip>-minimal"; the other variants give every configuration value at
+# least one build (python tools/build_variants/build_variants.py --coverage).
 VARIANTS = {
-    # ---------------- Light set (every push) ----------------
-    "esp32-full": pio("esp32dev", merge(NETWORK_FULL, SD_SHARED,
-                                        PERIPHERALS_OLED, DEBUG_LOG,
+    # ---------------- Light set (every push): one per architecture ---------
+    "esp32-full": pio("esp32dev", merge(WEB_SERVICES, SD_SHARED,
+                                        ESP_SCREEN_OLED, DEBUG_LOG,
                                         {"ESP_SERIAL_OUTPUT": "USE_SERIAL_2"}),
                       tags=["light"],
                       desc="network + auth, shared SD, OLED, debug logs"),
-    "esp32s3-full": pio("esp32-s3", merge(NETWORK_FULL, SD_SDFAT2,
-                                          {"USB_SERIAL_FEATURE": True}),
+    "esp32s3-full": pio("esp32-s3", merge(WEB_SERVICES, SD_CARD_SDFAT2,
+                                          log("LOG_OUTPUT_SERIAL2"), {
+                                              "USB_SERIAL_FEATURE": True,
+                                              "ESP_SERIAL_BRIDGE_OUTPUT": "USE_SERIAL_1"}),
                         tags=["light"],
-                        desc="network + auth, USB-OTG host serial, SdFat2"),
-    "esp8266-full": pio("esp8266dev", merge(NETWORK_FULL, SD_SHARED, {
+                        desc="network + auth, USB-OTG host serial, SdFat2, serial bridge, log serial 2"),
+    "esp32c3-full": pio("esp32-c3", merge(WEB_SERVICES, SD_CARD_NATIVE,
+                                          log("LOG_OUTPUT_WEBSOCKET"), {
+                                              "FTP_FEATURE": "FS_SD",
+                                              "SENSOR_DEVICE": "DHT11_DEVICE",
+                                              "ESP3D_SENSOR_PIN": "4"}),
+                        tags=["light"],
+                        desc="network + auth, native SD not shared, DHT11, log websocket"),
+    "esp8266-full": pio("esp8266dev", merge(WEB_SERVICES, SD_SHARED, {
         "DISPLAY_DEVICE": "OLED_I2C_SSD1306_128X64",
         "PRINTER_HAS_DISPLAY": True}),
         tags=["light"], desc="network + auth, shared SD, OLED"),
 
     # ---------------- ESP32 ----------------
     "esp32-default": pio("esp32dev", desc="configuration.h as shipped"),
-    "esp32-network": pio("esp32dev", NETWORK_FULL, desc="authentication + all network services"),
-    "esp32-sd-shared": pio("esp32dev", SD_SHARED, desc="shared printer SD card, SD update, WebDav"),
-    "esp32-sdfat2": pio("esp32dev", SD_SDFAT2,
+    "esp32-minimal": pio("esp32dev", MINIMAL,
+                         desc="telnet only, every optional feature removed"),
+    "esp32-network": pio("esp32dev", merge(WEB_SERVICES, log("LOG_OUTPUT_TELNET")),
+                         desc="authentication + all network services, log telnet"),
+    "esp32-sd-shared": pio("esp32dev", merge(SD_SHARED, {
+        "SD_CARD_TYPE": "ESP_FYSETC_WIFI_PRO_SDCARD"}),
+        desc="shared printer SD card (FYSETC WiFi Pro), SD update, WebDav"),
+    "esp32-sdfat2": pio("esp32dev", SD_CARD_SDFAT2,
                         desc="SdFat2 library, FTP on SD"),
-    "esp32-oled": pio("esp32dev", PERIPHERALS_OLED, desc="OLED screen, buzzer, sensor, reset pin"),
+    "esp32-sdio-shared": pio("esp32dev", {
+        "SD_DEVICE_CONNECTION": "ESP_SHARED_SD",
+        "SD_DEVICE": "ESP_SDIO",
+        "SDIO_BIT_MODE": "SD_FOUR_BIT_MODE",
+        "SD_UPDATE_FEATURE": True},
+        desc="shared SD card on SDIO 4 bits, SD update"),
+    "esp32-oled": pio("esp32dev", ESP_SCREEN_OLED, desc="OLED screen, buzzer, sensor, reset pin"),
     "esp32-tft-135x240": pio("esp32-TTGO_T_Display",
                              {"DISPLAY_DEVICE": "TFT_SPI_ST7789_135X240"},
                              desc="TTGO T-Display screen"),
@@ -184,54 +228,90 @@ VARIANTS = {
                          desc="Bluetooth without network"),
     "esp32-eth": pio("esp32dev", {"ETH_FEATURE": True,
                                   "AUTHENTICATION_FEATURE": True},
-                     desc="WiFi + W5500 ethernet"),
-    "esp32-mks": pio("esp32dev", {"COMMUNICATION_PROTOCOL": "MKS_SERIAL"},
-                     desc="MKS serial protocol"),
+                     desc="WiFi + W5500 ethernet (SPI)"),
+    "esp32-eth-rmii": pio("esp32dev", {
+        "ETH_FEATURE": True,
+        "ESP3D_ETH_PHY_TYPE": "TYPE_ETH_PHY_LAN8720",
+        "ESP3D_ETH_CLK_MODE": "MODE_ETH_CLOCK_GPIO0_IN",
+        "ESP3D_ETH_PHY_POWER_PIN": "16",
+        "ESP3D_ETH_PHY_MDC_PIN": "23",
+        "ESP3D_ETH_PHY_MDIO_PIN": "18"},
+        desc="WiFi + LAN8720 RMII ethernet (WT32-ETH01 pins)"),
+    "esp32-mks": pio("esp32dev", {"COMMUNICATION_PROTOCOL": "MKS_SERIAL",
+                                  "ESP_SERIAL_OUTPUT": "USE_SERIAL_1"},
+                     desc="MKS serial protocol on serial 1"),
     "esp32-lua": pio("esp32dev", {"ESP_LUA_INTERPRETER_FEATURE": True,
                                   "ESP_AUTOSTART_SCRIPT": '"[ESP300]/FS/init.lua\\n"'},
                      desc="Lua interpreter + autostart script"),
-    "esp32-bridge-prefs": pio("esp32dev", {
-        "ESP_SERIAL_BRIDGE_OUTPUT": "USE_SERIAL_1",
+    "esp32-bridge-prefs": pio("esp32dev", merge(log("LOG_OUTPUT_SERIAL1"), {
+        "ESP_SERIAL_BRIDGE_OUTPUT": "USE_SERIAL_2",
         "ESP_SAVE_SETTINGS": "SETTINGS_IN_PREFERENCES",
-        "FILESYSTEM_FEATURE": "ESP_FAT_FILESYSTEM"},
-        desc="serial bridge, settings in preferences, FAT filesystem"),
-    "esp32-minimal": pio("esp32dev", MINIMAL,
-                         desc="telnet only, every optional feature removed"),
-    "esp32-debug": pio("esp32dev", merge(NETWORK_FULL, DEBUG_LOG,
-                                         {"ESP_SERIAL_OUTPUT": "USE_SERIAL_2"}),
-                       desc="debug logs + benchmark"),
+        "FILESYSTEM_FEATURE": "ESP_FAT_FILESYSTEM"}),
+        desc="serial bridge on serial 2, settings in preferences, FAT filesystem, log serial 1"),
     "esp32-core-4.4.7": pio("esp32_4_4_7", desc="legacy Arduino core 2.x"),
-    "esp32-cam": pio("esp32cam", {"CAMERA_DEVICE": "CAMERA_MODEL_AI_THINKER"},
-                     desc="ESP32-CAM camera (PSRAM)"),
+    "esp32-cam": pio("esp32cam", {
+        "CAMERA_DEVICE": "CAMERA_MODEL_AI_THINKER",
+        "SD_DEVICE_CONNECTION": "ESP_NOT_SHARED_SD",
+        "SD_DEVICE": "ESP_SDIO",
+        "SDIO_BIT_MODE": "SD_ONE_BIT_MODE",
+        "WEBDAV_FEATURE": "FS_SD"},
+        desc="ESP32-CAM camera (PSRAM) + its SD slot (SDIO 1 bit), WebDav on SD"),
+
+    # ---------------- ESP32-S2 ----------------
+    "esp32s2-minimal": pio("esp32-s2", MINIMAL,
+                           desc="telnet only, every optional feature removed"),
+    "esp32s2-full": pio("esp32-s2", merge(WEB_SERVICES, SD_CARD_NATIVE, {
+        "USB_SERIAL_FEATURE": True,
+        "WEBDAV_FEATURE": "FS_FLASH",
+        "FTP_FEATURE": "FS_FLASH",
+        "SENSOR_DEVICE": "ANALOG_DEVICE",
+        "ESP3D_SENSOR_PIN": "1"}),
+        desc="network + auth, USB-OTG host serial, native SD not shared, WebDav/FTP on flash, analog sensor"),
+    "esp32s2-mini": pio("wemos_s2_mini", desc="Wemos S2 mini, USB-CDC client"),
 
     # ---------------- ESP32-S3 ----------------
     "esp32s3-default": pio("esp32-s3", desc="configuration.h as shipped"),
-    "esp32s3-usb-host": pio("esp32-s3", merge(NETWORK_FULL,
-                                              {"USB_SERIAL_FEATURE": True}),
-                            desc="USB-OTG host serial + all network services"),
-    "esp32s3-camera": pio("esp32-s3", {"CAMERA_DEVICE": "CAMERA_MODEL_XIAO_ESP32S3"},
-                          desc="XIAO ESP32-S3 camera (PSRAM)"),
+    "esp32s3-minimal": pio("esp32-s3", MINIMAL,
+                           desc="telnet only, every optional feature removed"),
+    "esp32s3-camera": pio("esp32-s3-xiao", merge(log("LOG_OUTPUT_USB_CDC"), {
+        "CAMERA_DEVICE": "CAMERA_MODEL_XIAO_ESP32S3"}),
+        desc="XIAO ESP32-S3 camera (PSRAM, USB-CDC client), log USB CDC"),
     "esp32s3-touch-lcd147": pio("esp32_s3_touch_lcd147", desc="USB-CDC client + SDIO 4 bits (board env)"),
 
-    # ---------------- ESP32-S2 / C3 / C6 ----------------
-    "esp32s2-mini": pio("wemos_s2_mini", desc="Wemos S2 mini, USB-CDC client"),
+    # ---------------- ESP32-C3 / C6 ----------------
     "esp32c3-default": pio("esp32-c3", desc="configuration.h as shipped"),
-    "esp32c3-network": pio("esp32-c3", merge(NETWORK_FULL, SD_SDFAT2),
-                           desc="all network services + SdFat2"),
+    "esp32c3-minimal": pio("esp32-c3", merge(MINIMAL, {"USB_CDC_CLIENT_FEATURE": True}),
+                           flags=USB_CDC_FLAGS,
+                           desc="telnet only + USB-CDC client, every optional feature removed"),
     "esp32c6-default": pio("esp32-c6", desc="configuration.h as shipped"),
+    "esp32c6-minimal": pio("esp32-c6", MINIMAL,
+                           desc="telnet only, every optional feature removed"),
+    "esp32c6-full": pio("esp32-c6", merge(WEB_SERVICES, SD_CARD_SDFAT2, {
+        "SENSOR_DEVICE": "BME280_DEVICE",
+        "USB_CDC_CLIENT_FEATURE": True}),
+        flags=USB_CDC_FLAGS,
+        desc="network + auth, SdFat2, BME280 sensor, USB-CDC client"),
 
     # ---------------- ESP8266 ----------------
     "esp8266-default": pio("esp8266dev", desc="configuration.h as shipped"),
-    "esp8266-network": pio("esp8266dev", NETWORK_FULL,
-                           desc="authentication + all network services"),
-    "esp8266-sd-shared": pio("esp8266dev", SD_SHARED,
-                             desc="shared printer SD card"),
-    "esp8266-sdfat2": pio("esp8266dev", SD_SDFAT2, desc="SdFat2 library"),
+    "esp8266-minimal": pio("esp8285", merge(MINIMAL, {"SERIAL_COMMAND_FEATURE": False}),
+                           desc="ESP8285 1MB, telnet only, no serial ESP commands"),
+    "esp8266-network": pio("esp8266dev", merge(WEB_SERVICES, log("LOG_OUTPUT_SERIAL1"), {
+        "ESP_AUTOSTART_SCRIPT_FILE": True}),
+        desc="authentication + all network services, autostart script file, log serial 1"),
+    "esp8266-sd-shared": pio("esp8266dev", merge(SD_SHARED, {
+        "SD_DEVICE": "ESP_SDFAT2",
+        "WEBDAV_FEATURE": "FS_SD"}),
+        desc="shared printer SD card with SdFat2, WebDav on SD"),
+    "esp8266-sdfat2": pio("esp8266dev", SD_CARD_SDFAT2, desc="SdFat2 library"),
     "esp8266-mks": pio("esp8266dev", {"COMMUNICATION_PROTOCOL": "MKS_SERIAL"},
                        desc="MKS serial protocol (MKS WiFi module)"),
-    "esp8266-oled": pio("esp8266dev", merge(PERIPHERALS_OLED,
-                                            {"ESP3D_BUZZER_PIN": "14"}),
-                        desc="OLED screen, buzzer, sensor, reset pin"),
+    "esp8266-oled": pio("esp8266dev", merge(ESP_SCREEN_OLED, {
+        "ESP3D_BUZZER_PIN": "14",
+        "DISPLAY_DEVICE": "OLED_I2C_SSDSH1106_132X64",
+        "SENSOR_DEVICE": "DHT22_DEVICE",
+        "ESP3D_SENSOR_PIN": "12"}),
+        desc="SH1106 OLED screen, buzzer, DHT22 sensor, reset pin"),
     "esp01s-default": pio("esp01s_160mhz", desc="ESP-01S 1MB flash"),
 
     # ---------------- Arduino IDE compatibility ----------------

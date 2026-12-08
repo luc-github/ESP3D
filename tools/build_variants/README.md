@@ -10,14 +10,20 @@ A variant is a build target (PlatformIO env or Arduino FQBN) plus a set of
 `esp3d/configuration.h` itself is never modified and `myconfig.h` is ignored.
 
 Variants are defined in [variants.py](variants.py), as feature groups
-(network + authentication, shared SD, OLED and peripherals, minimal...)
-rather than one variant per feature. The `light` tag marks the 3 complex
-variants (ESP32, ESP32-S3, ESP8266) built on every branch push.
+(`WEB_SERVICES`, `SD_SHARED`, `SD_CARD_SDFAT2`, `SD_CARD_NATIVE`,
+`ESP_SCREEN_OLED`, `MINIMAL`, `DEBUG_LOG`; names aligned with the ESP3D-X
+service options where the feature exists in both firmwares) rather than one
+variant per feature. Each chip (ESP8266, ESP32, S2, S3, C3, C6) has a
+`<chip>-full` and a `<chip>-minimal` variant; the other variants make sure
+every configuration value is built at least once (`--coverage`). The `light`
+tag marks the 4 complex variants built on every branch push, one per
+architecture: `esp32-full`, `esp32s3-full`, `esp32c3-full`, `esp8266-full`.
 
 ## Usage
 
 ```bash
 python tools/build_variants/build_variants.py --list
+python tools/build_variants/build_variants.py --coverage
 python tools/build_variants/build_variants.py --tag light
 python tools/build_variants/build_variants.py esp32-network esp8266-mks
 python tools/build_variants/build_variants.py --match "^esp8266" --clean
@@ -26,14 +32,22 @@ python tools/build_variants/build_variants.py --generate-only esp32-oled
 ```
 
 Each variant has its own build folder, so a second build of the same variant
-is incremental. Results:
+is incremental.
+
+During the run a progress bar shows the current variant, the elapsed time
+and an estimate of the remaining time. The estimate uses the last build
+duration of each variant (`size_history.json`), else the mean of the known
+durations, and is corrected by the speed of the current run. In a log (CI,
+Docker without a terminal) one line per variant is printed instead. The
+memory summary table is printed at the end. Results:
 
 - `build/variants/<variant>/build.log`: full build log
 - `build/variants/<variant>/size_report.txt`: memory usage and ELF sections
 - `build/variants/size_summary.txt`: memory table of the run (also printed)
 - `build/variants/report.md` and `report.json`: same data, markdown / JSON
-- `build/variants/size_history.json`: last sizes per variant, gives the
-  `Δ flash` column (change since the previous local build)
+- `build/variants/size_history.json`: last sizes and build duration per
+  variant, gives the `Δ flash` column (change since the previous local build)
+  and the remaining time estimate
 
 Memory usage is read from the ELF sections, the same way for PlatformIO and
 Arduino: flash image (and % of the application partition), static DRAM
@@ -42,6 +56,21 @@ ESP8266 the IRAM figure is the code only: the core output adds the 32 KB
 flash cache (`mmu=3232`), the real limit is 32,768 bytes.
 
 The exit code is non zero if any variant failed.
+
+## Coverage
+
+```bash
+python tools/build_variants/build_variants.py --coverage
+```
+
+Prints, for each option of `configuration.h` and each of its values, how many
+variants build it on each chip, `.` when the value is possible on that chip
+but not built, `-` when it is not possible there (sanity check or hardware)
+and `x` when it is not built on purpose (SPIFFS, deprecated; camera models
+that only differ by their pins). The exit code is 1 if a value is built by no
+variant. The reference list of options, values and supported chips is
+`OPTIONS` in [variant_coverage.py](variant_coverage.py): update it when an
+option or a value is added to `configuration.h`.
 
 ## Docker (recommended on the development PC)
 
@@ -111,9 +140,20 @@ configuration, size report, firmware).
 Add an entry in `VARIANTS` in `variants.py`:
 
 ```python
-"esp32-myfeature": pio("esp32dev", merge(NETWORK_FULL, {"MY_FEATURE": True}),
+"esp32-myfeature": pio("esp32dev", merge(WEB_SERVICES, {"MY_FEATURE": True}),
                        desc="what it covers"),
 ```
 
 Override values: `True` uncomments the existing line as is, `False` comments
 it out, a string sets the value (`"FS_ROOT"`, `'"text"'` for a string).
+
+Board level options that are not in `configuration.h` (USB CDC on boot...)
+go in `flags`, passed to PlatformIO through `PLATFORMIO_BUILD_FLAGS` and
+added to the env `build_flags`:
+
+```python
+"esp32c3-minimal": pio("esp32-c3", merge(MINIMAL, {"USB_CDC_CLIENT_FEATURE": True}),
+                       flags="-DARDUINO_USB_CDC_ON_BOOT=1 -DARDUINO_USB_MODE=1"),
+```
+
+Then run `--coverage` to check the new value is built.
