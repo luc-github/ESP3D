@@ -92,9 +92,10 @@ bool EthConfig::begin(int8_t& espMode) {
     phytype = ETH_PHY_KSZ8081;
   }
   esp3d_log("ETH PHY Type %d", phytype);
-  _started = ETH.begin(phytype, ESP3D_ETH_PHY_ADDR, ESP3D_ETH_PHY_POWER_PIN,
-                       ESP3D_ETH_PHY_MDC_PIN, ESP3D_ETH_PHY_MDIO_PIN,
-                       ESP3D_ETH_CLK_MODE_PIN);
+  // core 3.x: begin(type, phy_addr, mdc, mdio, power, clk_mode)
+  _started = ETH.begin(phytype, ESP3D_ETH_PHY_ADDR, ESP3D_ETH_PHY_MDC_PIN,
+                       ESP3D_ETH_PHY_MDIO_PIN, ESP3D_ETH_PHY_POWER_PIN,
+                       ETH_CLK_MODE);
 #endif  // ESP3D_ETH_PHY_TYPE == TYPE_ETH_PHY_TLK110 || ESP3D_ETH_PHY_TYPE ==
         // TYPE_ETH_PHY_RTL8201 || ESP3D_ETH_PHY_TYPE == TYPE_ETH_PHY_DP83848 ||
         // ESP3D_ETH_PHY_TYPE == TYPE_ETH_PHY_KSZ8041 || ESP3D_ETH_PHY_TYPE ==
