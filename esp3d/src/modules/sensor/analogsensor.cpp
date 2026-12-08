@@ -25,6 +25,11 @@
 #include "../../core/esp3d_settings.h"
 #include "analogsensor.h"
 
+// raw analogRead() value when no converter is set in configuration.h
+#ifndef SENSOR_CONVERTER
+#define SENSOR_CONVERTER(v) (v)
+#endif  // SENSOR_CONVERTER
+
 AnalogSensorDevice::AnalogSensorDevice() {}
 
 AnalogSensorDevice::~AnalogSensorDevice() {}

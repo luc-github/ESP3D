@@ -527,6 +527,12 @@
  */
 // #define ESP3D_SENSOR_PIN 34
 
+/* Analog sensor converter
+ * Converts the raw analogRead() value into the sensor unit
+ * (ANALOG_DEVICE only); the raw value is used when not defined
+ */
+// #define SENSOR_CONVERTER(v) ((v)*0.588)
+
 /* Sensor Unit
  *  Unit of the sensor result
  */
