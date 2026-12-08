@@ -670,7 +670,7 @@ bool MKSService::sendNetworkFrame() {
     // hard coded
     uint16_t telnet_port = 23;
     #if defined(TELNET_FEATURE) 
-    telnet_port = telnet_server.port()
+    telnet_port = telnet_server.port();
     #endif //TELNET_FEATURE 
     _frame[MKS_FRAME_DATA_OFFSET + 4] = (telnet_port) & 0xff;
     _frame[MKS_FRAME_DATA_OFFSET + 5] = ((telnet_port) >> 8) & 0xff;

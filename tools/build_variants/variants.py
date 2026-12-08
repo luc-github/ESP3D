@@ -304,8 +304,9 @@ VARIANTS = {
         "WEBDAV_FEATURE": "FS_SD"}),
         desc="shared printer SD card with SdFat2, WebDav on SD"),
     "esp8266-sdfat2": pio("esp8266dev", SD_CARD_SDFAT2, desc="SdFat2 library"),
-    "esp8266-mks": pio("esp8266dev", {"COMMUNICATION_PROTOCOL": "MKS_SERIAL"},
-                       desc="MKS serial protocol (MKS WiFi module)"),
+    "esp8266-mks": pio("esp8266dev", {"COMMUNICATION_PROTOCOL": "MKS_SERIAL",
+                                      "TELNET_FEATURE": True},
+                       desc="MKS serial protocol (MKS WiFi module) + telnet"),
     "esp8266-oled": pio("esp8266dev", merge(ESP_SCREEN_OLED, {
         "ESP3D_BUZZER_PIN": "14",
         "DISPLAY_DEVICE": "OLED_I2C_SSDSH1106_132X64",
