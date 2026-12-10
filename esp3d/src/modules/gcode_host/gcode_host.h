@@ -111,6 +111,7 @@ class GcodeHost {
   bool isCommand();
   bool isAckNeeded();
   bool isAck(String& line);
+  bool isGrblBusy(String& line);
 
  private:
   ESP3DScriptFIFO _scriptList;
@@ -132,6 +133,7 @@ class GcodeHost {
   String _response;
   ESP3DAuthenticationLevel _auth_type;
   uint64_t _startTimeOut;
+  uint64_t _lastStatusPoll = 0;
   bool _needRelease;
 };
 
