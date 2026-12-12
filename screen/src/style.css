@@ -1,0 +1,880 @@
+/* TS35 mobile screen. Tokens: design/ts35-mobile/tokens.css, spec: DESIGN.md */
+
+:root {
+    /* Surfaces */
+    --bg: #0b0d11;
+    --surface: #151920;
+    --surface-2: #171b22;
+    --surface-3: #22272f;
+    --surface-key: #1a1e25;
+    --surface-selected: #1e2530;
+    --console-bg: #06080b;
+    --line: #252a33;
+    --line-strong: #2a3039;
+    --divider: #222730;
+
+    /* Text */
+    --text: #eef1f5;
+    --text-2: #c9d0da;
+    --muted: #98a2b3;
+    --disabled: #3a414c;
+
+    /* Accents (TS35 tile colours) */
+    --green: #34c77b;
+    --orange: #f5a524;
+    --blue: #5b9bff;
+    --red: #ff5d57;
+
+    /* Dark text on solid accent fills */
+    --on-green: #07160e;
+    --on-orange: #1c1302;
+    --on-blue: #06101f;
+    --on-red: #1a0807;
+
+    /* Tints */
+    --green-tint: rgba(52, 199, 123, 0.13);
+    --orange-tint: rgba(245, 165, 36, 0.13);
+    --blue-tint: rgba(91, 155, 255, 0.13);
+    --red-tint: rgba(255, 93, 87, 0.14);
+    --green-tint-2: rgba(52, 199, 123, 0.16);
+    --orange-tint-2: rgba(245, 165, 36, 0.16);
+    --blue-tint-2: rgba(91, 155, 255, 0.16);
+
+    /* Console log colours */
+    --log-cmd: #f5a524;
+    --log-ok: #9fd8b5;
+    --log-warn: #ff8a85;
+
+    /* Type */
+    --font-ui: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+    /* Spacing */
+    --pad-top: max(52px, env(safe-area-inset-top));
+    --pad-x: 16px;
+    --pad-bottom: max(28px, env(safe-area-inset-bottom));
+}
+
+/* ------------------------------------------------------------------ base */
+
+* {
+    box-sizing: border-box;
+}
+html,
+body {
+    margin: 0;
+    height: 100%;
+    background: #050608;
+    color: var(--text);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+}
+a {
+    color: inherit;
+    text-decoration: none;
+}
+svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+}
+button,
+input {
+    font-family: inherit;
+    color: inherit;
+}
+button {
+    cursor: pointer;
+    border: 0;
+    padding: 0;
+    background: none;
+}
+button,
+a {
+    transition:
+        transform 0.08s ease,
+        filter 0.12s ease,
+        background-color 0.15s ease;
+    user-select: none;
+}
+button:active:not(:disabled),
+a:active {
+    transform: scale(0.97);
+    filter: brightness(1.18);
+}
+button:disabled {
+    cursor: default;
+    opacity: 0.38;
+}
+:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+}
+h1 {
+    margin: 0;
+}
+
+/* The app is one phone viewport. On a large desktop window it is drawn as a
+   390 x 844 device frame (the design frame) so it looks like the canvas. */
+#app {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 100dvh;
+    margin: 0 auto;
+    overflow: hidden;
+    background: var(--bg);
+}
+@media (min-width: 700px) and (min-height: 900px) {
+    #app {
+        width: 390px;
+        height: 844px;
+        margin-top: calc((100dvh - 844px) / 2);
+        border-radius: 48px;
+        box-shadow:
+            0 0 0 10px #1b1e24,
+            0 0 0 11px #2a2e36,
+            0 40px 90px rgba(0, 0, 0, 0.6);
+    }
+}
+.screen-host {
+    height: 100%;
+}
+
+/* ---------------------------------------------------------------- layout */
+
+.screen {
+    height: 100%;
+    padding: var(--pad-top) var(--pad-x) var(--pad-bottom);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+}
+.screen > * {
+    flex: none;
+}
+/* The one flexible block per screen */
+.screen > .fill {
+    flex: 1;
+    min-height: 0;
+}
+.grid-2,
+.grid-3,
+.grid-4 {
+    display: grid;
+    gap: 8px;
+}
+.grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.row-2 {
+    display: flex;
+    gap: 8px;
+}
+.row-2 > * {
+    flex: 1;
+}
+.col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.spacer {
+    flex: 1;
+}
+
+/* ------------------------------------------------------------------ type */
+
+.mono {
+    font-family: var(--font-mono);
+    font-weight: 700;
+}
+.muted {
+    color: var(--muted);
+}
+.cap {
+    font-size: 12px;
+    color: var(--muted);
+}
+.micro {
+    font-size: 11px;
+    color: var(--muted);
+}
+.ellipsis {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.c-green {
+    color: var(--green);
+}
+.c-orange {
+    color: var(--orange);
+}
+.c-blue {
+    color: var(--blue);
+}
+.c-red {
+    color: var(--red);
+}
+
+/* ---------------------------------------------------------------- header */
+
+.hdr {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 48px;
+}
+.hdr h1 {
+    flex: 1;
+    min-width: 0;
+    font-size: 22px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.icon-btn {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 14px;
+    background: var(--surface-2);
+    color: var(--text);
+    display: grid;
+    place-items: center;
+}
+.text-btn {
+    height: 44px;
+    padding: 0 14px;
+    flex: none;
+    border-radius: 14px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.pill {
+    height: 30px;
+    padding: 0 10px;
+    flex: none;
+    border-radius: 10px;
+    background: var(--surface-2);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.pill.on {
+    color: var(--green);
+}
+.dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    flex: none;
+}
+
+/* ----------------------------------------------------------------- cards */
+
+.card {
+    background: var(--surface);
+    border-radius: 20px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.card-title {
+    font-size: 14px;
+    font-weight: 600;
+}
+.tip {
+    background: var(--surface);
+    border-radius: 18px;
+    padding: 14px 16px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-2);
+}
+.tip strong {
+    color: var(--text);
+    font-weight: 600;
+}
+.chip-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    flex: none;
+}
+.temps3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.temps3 > * + * {
+    border-left: 1px solid var(--line);
+    padding-left: 12px;
+}
+
+/* ----------------------------------------------------------------- tiles */
+
+.tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 14px;
+    border-radius: 20px;
+    text-align: left;
+    color: var(--text);
+    min-height: 0;
+    overflow: hidden;
+}
+.tile .chip-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+}
+.tile-label {
+    font-size: 17px;
+    font-weight: 600;
+}
+.tile-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.bg-green-tint {
+    background: var(--green-tint);
+}
+.bg-orange-tint {
+    background: var(--orange-tint);
+}
+.bg-blue-tint {
+    background: var(--blue-tint);
+}
+.bg-red-tint {
+    background: var(--red-tint);
+}
+.bg-surface {
+    background: var(--surface);
+}
+.fill-green {
+    background: var(--green);
+    color: var(--on-green);
+}
+.fill-orange {
+    background: var(--orange);
+    color: var(--on-orange);
+}
+.fill-blue {
+    background: var(--blue);
+    color: var(--on-blue);
+}
+.fill-red {
+    background: var(--red);
+    color: var(--on-red);
+}
+.fill-neutral {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+/* --------------------------------------------------------------- buttons */
+
+.btn {
+    height: 56px;
+    border-radius: 18px;
+    font-size: 17px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--text);
+}
+.btn-orange {
+    background: var(--orange);
+    color: var(--on-orange);
+}
+.btn-green {
+    background: var(--green);
+    color: var(--on-green);
+}
+.btn-blue {
+    background: var(--blue);
+    color: var(--on-blue);
+}
+.btn-red {
+    background: var(--red);
+    color: var(--on-red);
+}
+.btn-secondary {
+    background: var(--surface-2);
+    font-size: 15px;
+    font-weight: 600;
+}
+.btn-outline {
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    font-size: 15px;
+    font-weight: 600;
+}
+.btn-danger {
+    background: var(--red-tint);
+    color: var(--red);
+    font-size: 15px;
+    font-weight: 600;
+}
+.btn-sm {
+    height: 52px;
+    border-radius: 16px;
+}
+.quick-btn {
+    height: 48px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+/* Stepper [-] value [+] */
+.step-btn {
+    width: 48px;
+    height: 48px;
+    flex: none;
+    border-radius: 14px;
+    background: var(--surface-3);
+    color: var(--text);
+    display: grid;
+    place-items: center;
+}
+.step-btn.sm {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+}
+
+/* Segmented control */
+.seg {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--surface);
+}
+.seg.on-bg {
+    background: var(--bg);
+}
+.seg button {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.seg button.on {
+    background: var(--text);
+    color: var(--bg);
+}
+
+/* Switch */
+.switch {
+    width: 52px;
+    height: 30px;
+    flex: none;
+    border-radius: 15px;
+    padding: 3px;
+    display: flex;
+    justify-content: flex-start;
+    background: var(--line-strong);
+}
+.switch > span {
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: #fff;
+    display: block;
+}
+.switch.on {
+    justify-content: flex-end;
+    background: var(--green);
+}
+.switch.sm {
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+}
+.switch.sm > span {
+    width: 22px;
+    height: 22px;
+}
+.switch.xs {
+    width: 44px;
+    height: 26px;
+    border-radius: 13px;
+}
+.switch.xs > span {
+    width: 20px;
+    height: 20px;
+}
+
+/* Stat cell */
+.stat {
+    background: var(--surface);
+    border-radius: 14px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.stat.on-bg {
+    background: var(--bg);
+}
+.stat .k {
+    font-size: 11px;
+    color: var(--muted);
+}
+.stat .v {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Progress bar */
+.bar {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+.bar > div {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.4s ease;
+}
+
+/* List row (settings, options) */
+.list {
+    background: var(--surface);
+    border-radius: 20px;
+    padding: 0 16px;
+    display: flex;
+    flex-direction: column;
+}
+.list-row {
+    width: 100%;
+    min-height: 50px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--divider);
+    font-size: 15px;
+    text-align: left;
+    color: var(--text);
+}
+.list-row:last-child {
+    border-bottom: 0;
+}
+.list-row .val {
+    font-size: 14px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.group-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0 4px;
+}
+
+/* -------------------------------------------------------------- overlays */
+
+.toast {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--pad-bottom) + 76px);
+    transform: translateX(-50%);
+    max-width: calc(100% - 48px);
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--text);
+    color: var(--bg);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    z-index: 20;
+    animation: rise 0.18s ease-out;
+}
+.backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: flex-end;
+    padding: 0 12px var(--pad-bottom);
+    animation: fade 0.15s ease-out;
+}
+.sheet {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 20px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    animation: rise 0.18s ease-out;
+}
+.sheet-title {
+    font-size: 20px;
+    font-weight: 700;
+}
+.sheet-body {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.45;
+    margin-bottom: 8px;
+}
+@keyframes rise {
+    from {
+        transform: translate(var(--tx, 0), 16px);
+        opacity: 0;
+    }
+}
+.toast {
+    --tx: -50%;
+}
+@keyframes fade {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Small phones (<= 700 px tall): drop secondary sub-labels (DESIGN.md §3) */
+@media (max-height: 700px) {
+    .screen {
+        --pad-top: max(20px, env(safe-area-inset-top));
+        --pad-bottom: max(16px, env(safe-area-inset-bottom));
+        gap: 10px;
+    }
+    .opt {
+        display: none !important;
+    }
+}
+
+/* --------------------------------------------------------- screen parts */
+
+.seg button {
+    height: var(--seg-h, 36px);
+    font-size: var(--seg-fs, 13px);
+    border-radius: var(--seg-r, 9px);
+}
+.hdr .seg {
+    flex: none;
+}
+
+/* Motion jog pad */
+.jog {
+    border-radius: 18px;
+    font-size: 16px;
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 0;
+}
+
+/* Files */
+.file-row {
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px solid transparent;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 14px;
+    text-align: left;
+    min-height: 0;
+    overflow: hidden;
+}
+.file-row.last {
+    background: var(--surface-selected);
+    border-color: var(--red);
+}
+
+/* Printing progress ring: shrinks with the card on short phones */
+.ring {
+    position: relative;
+    flex: 0 1 200px;
+    min-height: 0;
+    aspect-ratio: 1;
+}
+.ring svg {
+    width: 100%;
+    height: 100%;
+}
+.ring circle {
+    transition: stroke-dasharray 0.6s ease;
+}
+.ring-label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+}
+
+/* Tuning tiles */
+.tune-tile {
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    text-align: left;
+    min-height: 0;
+}
+
+/* Leveling bed: a square that fits the flexible block */
+.bed-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+}
+.bed {
+    position: relative;
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+    background: var(--surface);
+    border-radius: 24px;
+    border: 1px solid var(--line);
+}
+
+/* Endstop state boxes */
+.es {
+    flex: 1;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+}
+.es-on {
+    background: var(--orange);
+    border-color: var(--orange);
+    color: var(--on-orange);
+    font-weight: 700;
+}
+.dot.live {
+    animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+/* Console log: newest lines at the bottom, no scrolling */
+.console-log {
+    background: var(--console-bg);
+    border: 1px solid #1e232b;
+    border-radius: 20px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.6;
+}
+.console-log > span {
+    white-space: pre-wrap;
+    word-break: break-all;
+    flex: none;
+}
+.console-log input::placeholder,
+input::placeholder {
+    color: var(--muted);
+    text-transform: none;
+}
+
+.spin {
+    display: inline-grid;
+    animation: spin 1s linear infinite;
+}
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-height: 700px) {
+    .file-row .file-thumb {
+        width: 40px !important;
+        height: 40px !important;
+    }
+    .tune-row {
+        height: 52px !important;
+    }
+}
+.sheet .btn-secondary {
+    background: var(--surface-3);
+}
