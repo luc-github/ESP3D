@@ -1,24 +1,6 @@
-/** Escape a value for use in HTML text or a quoted attribute. */
-export function esc(value: unknown): string {
-    return String(value).replace(/[&<>"']/g, (c) => ESCAPES[c]);
-}
-
-const ESCAPES: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-};
-
 /** Join class names, skipping falsy ones. */
 export function cls(...names: Array<string | false | null | undefined>) {
     return names.filter(Boolean).join(" ");
-}
-
-/** Render a list with a template function. */
-export function each<T>(list: readonly T[], tpl: (item: T, i: number) => string) {
-    return list.map(tpl).join("");
 }
 
 export function clamp(v: number, lo: number, hi: number): number {

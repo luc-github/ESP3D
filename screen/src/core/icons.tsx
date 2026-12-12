@@ -1,6 +1,7 @@
 /*
  * Lucide-style outline icons on a 24 grid (DESIGN.md §5). Stroke, caps and
  * joins come from the global `svg` rule in style.css; colour is currentColor.
+ * Paths are kept as markup strings: smaller than one vnode per path.
  */
 const PATHS = {
     back: '<path d="M15 18l-6-6 6-6"/>',
@@ -59,7 +60,15 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export function icon(name: IconName, size = 22, style = ""): string {
-    const st = style ? ` style="${style}"` : "";
-    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"${st}>${PATHS[name]}</svg>`;
+export function Icon({ name, size = 22, style }: { name: IconName; size?: number; style?: string }) {
+    return (
+        <svg
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            style={style}
+            dangerouslySetInnerHTML={{ __html: PATHS[name] }}
+        />
+    );
 }

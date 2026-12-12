@@ -12,13 +12,13 @@ const zopfli = require("@gfx/zopfli");
 
 module.exports = {
     mode: "production",
-    entry: path.resolve(__dirname, "../src/index.ts"),
+    entry: path.resolve(__dirname, "../src/index.tsx"),
     output: {
         filename: "[name].[contenthash].js",
         path: path.resolve(__dirname, "../dist"),
     },
     resolve: {
-        extensions: [".ts", ".js"],
+        extensions: [".tsx", ".ts", ".js"],
     },
     module: {
         rules: [
@@ -27,17 +27,10 @@ module.exports = {
                 use: [MiniCssExtractPlugin.loader, "css-loader"],
             },
             {
-                test: /\.ts$/,
+                test: /\.tsx?$/,
                 exclude: /node_modules/,
                 // loaders run bottom-up: compile TS, then collapse template whitespace
-                use: [
-                    path.resolve(__dirname, "minify-templates.js"),
-                    {
-                        loader: "ts-loader",
-                        // no comments, so the whitespace pass can't join code into one
-                        options: { compilerOptions: { removeComments: true } },
-                    },
-                ],
+                use: "ts-loader",
             },
         ],
     },

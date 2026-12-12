@@ -2,7 +2,8 @@
 
 Touch-screen web UI for a phone, built from the TS35 mobile design in
 [`design/ts35-mobile`](design/ts35-mobile/DESIGN.md). Same toolchain as
-[`../embedded`](../embedded) (webpack, gzip, C header), in TypeScript.
+[`../embedded`](../embedded) (webpack, gzip, C header), in TypeScript with
+[Preact](https://preactjs.com) (TSX components, hooks).
 
 **UI only for now.** Printer state is simulated in `src/core/printer.ts`
 (heaters warm up, prints progress, endstops follow the position). Every action
@@ -18,8 +19,7 @@ npm run build      # pack -> dist/index.html.gz -> dist/screen.h
 ```
 
 The production build is a single page with JS and CSS inlined, compressed with
-zopfli (standard gzip format): about 22.5 KB. `config/minify-templates.js`
-strips the whitespace inside the screens' HTML templates, which terser leaves.
+zopfli (standard gzip format): about 26 KB, of which Preact is roughly 5–7 KB.
 
 The build does not touch the firmware sources yet: `config/buildheader.js`
 writes `dist/screen.h` only (set `FIRMWARE_HEADER_PATH` there to copy it into
@@ -29,15 +29,14 @@ writes `dist/screen.h` only (set `FIRMWARE_HEADER_PATH` there to copy it into
 
 | Path | What |
 |---|---|
-| `src/index.ts` | Routes (DESIGN.md §7 navigation map) and app start |
-| `src/core/app.ts` | Screen base class, hash router, toast and confirm sheet |
-| `src/core/morph.ts` | DOM patching, so re-renders keep taps and focus |
+| `src/index.tsx` | Routes (DESIGN.md §7 navigation map) and app start |
+| `src/core/app.tsx` | App shell: hash router, `toast()`, `confirm()` sheet |
 | `src/core/printer.ts` | Mock printer model + the G-code each action sends |
-| `src/core/ui.ts`, `icons.ts` | Shared components (header, switch, segmented, stat) and icons |
-| `src/screens/*.ts` | One file per screen |
+| `src/core/ui.tsx`, `icons.tsx` | Shared components (Header, Toggle, Seg, Stat, …) and icons |
+| `src/screens/*.tsx` | One component per screen |
 | `src/style.css` | Design tokens and component styles |
 
 Screens are addressed by hash: `#/main`, `#/preheat`, `#/keypad?h=e0`, `#/files`,
-`#/printing`, … An optional `back=<route>` parameter sets where the header's
+`#/printing`, … Each screen gets the query string as `params`; an optional `back=<route>` parameter sets where the header's
 back button goes. On first load with a saved job the app opens `#/recovery`
 (DESIGN.md §7); tap **Not now** to reach Home.

@@ -3,13 +3,13 @@ const HtmlWebpackPlugin = require("html-webpack-plugin");
 
 module.exports = {
     mode: "development",
-    entry: path.resolve(__dirname, "../src/index.ts"),
+    entry: path.resolve(__dirname, "../src/index.tsx"),
     output: {
         filename: "[name].bundle.js",
         path: path.resolve(__dirname, "../dist"),
     },
     resolve: {
-        extensions: [".ts", ".js"],
+        extensions: [".tsx", ".ts", ".js"],
     },
     devServer: {
         historyApiFallback: true, // serve index.html on 404 so a full reload works
@@ -38,7 +38,7 @@ module.exports = {
     module: {
         rules: [
             {
-                test: /\.ts$/,
+                test: /\.tsx?$/,
                 exclude: /node_modules/,
                 use: "ts-loader",
             },
