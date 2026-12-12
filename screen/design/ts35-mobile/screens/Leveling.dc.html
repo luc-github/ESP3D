@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Leveling guide</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Tools.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Leveling guide</h1>
+    <button aria-label="Leveling settings" style="width:44px;height:44px;border:0;border-radius:14px;background:#171B22;color:#EEF1F5;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:6px">
+    <sc-for list="{{ dots }}" as="d" hint-placeholder-count="5"><span style="{{ d.style }}"></span></sc-for>
+    <span style="margin-left:auto;font-size:14px;color:#98A2B3">Point <span style="color:#EEF1F5;font-weight:600">{{ num }}</span> of 5</span>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center">
+    <div style="position:relative;width:100%;aspect-ratio:1;max-height:100%;background:#151920;border-radius:24px;border:1px solid #252A33;box-sizing:border-box">
+      <div style="position:absolute;inset:18px;border:1.5px dashed #2C333E;border-radius:14px"></div>
+      <sc-for list="{{ points }}" as="p" hint-placeholder-count="5">
+        <button onClick="{{ p.pick }}" aria-label="{{ p.aria }}" style="{{ p.style }}">{{ p.n }}</button>
+      </sc-for>
+      <span style="position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);font-size:11px;color:#98A2B3;background:#0B0D11;padding:2px 10px;border-radius:8px 8px 0 0">Front</span>
+    </div>
+  </div>
+
+  <div style="background:#151920;border-radius:18px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start">
+    <span style="width:36px;height:36px;border-radius:11px;background:rgba(245,165,36,.16);color:#F5A524;display:grid;place-items:center;flex:none"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+    <span style="font-size:14px;line-height:1.45;color:#C9D0DA">Slide a sheet of paper under the nozzle. Turn the knob under <span style="color:#EEF1F5;font-weight:600">{{ cornerName }}</span> until the paper drags slightly.</span>
+  </div>
+
+  <div style="display:flex;gap:8px">
+    <button onClick="{{ prev }}" style="width:120px;height:56px;border:0;border-radius:18px;background:#171B22;color:#EEF1F5;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Previous</button>
+    <button onClick="{{ next }}" style="flex:1;height:56px;border:0;border-radius:18px;background:#F5A524;color:#1C1302;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px">{{ nextLabel }}<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { i: 1, done: [0] }; }
+  renderVals() {
+    const s = this.state;
+    const pts = [['14%', '14%', 'back-left corner'], ['86%', '14%', 'back-right corner'], ['86%', '86%', 'front-right corner'], ['14%', '86%', 'front-left corner'], ['50%', '50%', 'centre']];
+    const go = (i) => this.setState({ i, done: Array.from(new Set([...s.done, s.i])) });
+    return {
+      num: s.i + 1,
+      cornerName: 'the ' + pts[s.i][2],
+      dots: pts.map((_, j) => ({ style: 'height:6px;border-radius:3px;width:' + (j === s.i ? '28px' : '12px') + ';background:' + (j === s.i ? '#F5A524' : s.done.includes(j) ? '#34C77B' : '#2A3039') })),
+      points: pts.map(([x, y, name], j) => {
+        const cur = j === s.i, ok = s.done.includes(j) && !cur;
+        return {
+          n: ok ? '✓' : String(j + 1), aria: 'Point ' + (j + 1) + ', ' + name,
+          pick: () => go(j),
+          style: 'position:absolute;left:' + x + ';top:' + y + ';transform:translate(-50%,-50%);width:' + (cur ? '64px' : '48px') + ';height:' + (cur ? '64px' : '48px') + ';border-radius:50%;font-size:' + (cur ? '22px' : '16px') + ';font-weight:700;display:grid;place-items:center;' +
+            (cur ? 'background:#F5A524;color:#1C1302;border:0;box-shadow:0 0 0 8px rgba(245,165,36,.18)' : ok ? 'background:rgba(52,199,123,.16);color:#34C77B;border:1.5px solid #34C77B' : 'background:#0B0D11;color:#98A2B3;border:1.5px solid #3A414C')
+        };
+      }),
+      prev: () => go(Math.max(0, s.i - 1)),
+      next: () => go(Math.min(4, s.i + 1)),
+      nextLabel: s.i === 4 ? 'Finish' : 'Next point'
+    };
+  }
+}
+</script>
+</body>
+</html>

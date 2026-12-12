@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Files</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Main.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Print</h1>
+    <a href="Recovery.dc.html" aria-label="Last job" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg></a>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#151920;border-radius:14px;padding:4px">
+    <button onClick="{{ pickSd }}" style="{{ sdStyle }}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8z"/><path d="M9 6v3M12 6v3M15 6v3"/></svg>SD card</button>
+    <button onClick="{{ pickUsb }}" style="{{ usbStyle }}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V4h10v6M5 10h14v6a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5z"/></svg>USB drive</button>
+  </div>
+
+  <div style="flex:1;min-height:0;display:grid;grid-template-rows:repeat(6,minmax(0,1fr));gap:8px">
+    <button style="border:0;border-radius:18px;background:#151920;color:#EEF1F5;display:flex;align-items:center;gap:14px;padding:0 14px;text-align:left">
+      <span style="width:52px;height:52px;border-radius:14px;background:rgba(245,165,36,.16);color:#F5A524;display:grid;place-items:center;flex:none"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:15px;font-weight:600">Marble Machine</span><span style="font-size:12px;color:#98A2B3">Folder · 14 files</span></span>
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="color:#98A2B3"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+    <button style="border:0;border-radius:18px;background:#151920;color:#EEF1F5;display:flex;align-items:center;gap:14px;padding:0 14px;text-align:left">
+      <span style="width:52px;height:52px;border-radius:14px;background:rgba(245,165,36,.16);color:#F5A524;display:grid;place-items:center;flex:none"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Iron Man MK6 Suit</span><span style="font-size:12px;color:#98A2B3">Folder · 38 files</span></span>
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="color:#98A2B3"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+    <a href="Confirm.dc.html" style="border-radius:18px;background:#151920;display:flex;align-items:center;gap:14px;padding:0 14px">
+      <span style="width:52px;height:52px;border-radius:14px;background:#22272F;color:#5B9BFF;display:grid;place-items:center;flex:none"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Soldering Fingers.gcode</span><span style="font-size:12px;color:#98A2B3">2.4 MB · 1 h 52 m</span></span>
+      <span style="font-size:11px;font-weight:700;color:#1A0807;background:#FF5D57;border-radius:6px;padding:3px 6px">NEW</span>
+    </a>
+    <a href="Confirm.dc.html" style="border-radius:18px;background:#151920;display:flex;align-items:center;gap:14px;padding:0 14px">
+      <span style="width:52px;height:52px;border-radius:14px;background:#22272F;color:#5B9BFF;display:grid;place-items:center;flex:none"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">OTTO_head_v3.gcode</span><span style="font-size:12px;color:#98A2B3">5.1 MB · 4 h 10 m</span></span>
+    </a>
+    <a href="Confirm.dc.html" style="border-radius:18px;background:#1E2530;border:1px solid #FF5D57;display:flex;align-items:center;gap:14px;padding:0 14px">
+      <span style="width:52px;height:52px;border-radius:14px;background:#22272F;color:#5B9BFF;display:grid;place-items:center;flex:none"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:15px;font-weight:600">model.gcode</span><span style="font-size:12px;color:#98A2B3">890 KB · 38 m</span></span>
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="color:#FF5D57"><path d="M7 4l13 8-13 8z"/></svg>
+    </a>
+    <a href="Confirm.dc.html" style="border-radius:18px;background:#151920;display:flex;align-items:center;gap:14px;padding:0 14px">
+      <span style="width:52px;height:52px;border-radius:14px;background:#22272F;color:#5B9BFF;display:grid;place-items:center;flex:none"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:15px;font-weight:600">calibration_cube.gcode</span><span style="font-size:12px;color:#98A2B3">210 KB · 14 m</span></span>
+    </a>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:12px">
+    <button aria-label="Previous page" style="width:56px;height:52px;border:0;border-radius:16px;background:#171B22;color:#98A2B3;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
+      <span style="display:flex;gap:6px"><span style="width:18px;height:6px;border-radius:3px;background:#EEF1F5"></span><span style="width:6px;height:6px;border-radius:3px;background:#3A414C"></span><span style="width:6px;height:6px;border-radius:3px;background:#3A414C"></span></span>
+      <span style="font-size:12px;color:#98A2B3">Page 1 of 3 · 16 items</span>
+    </div>
+    <button aria-label="Next page" style="width:56px;height:52px;border:0;border-radius:16px;background:#EEF1F5;color:#0B0D11;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { src: 'sd' }; }
+  renderVals() {
+    const tab = (on) => 'height:44px;border:0;border-radius:11px;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;' + (on ? 'background:#EEF1F5;color:#0B0D11' : 'background:transparent;color:#98A2B3');
+    return {
+      sdStyle: tab(this.state.src === 'sd'), usbStyle: tab(this.state.src === 'usb'),
+      pickSd: () => this.setState({ src: 'sd' }), pickUsb: () => this.setState({ src: 'usb' })
+    };
+  }
+}
+</script>
+</body>
+</html>

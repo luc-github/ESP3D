@@ -1,0 +1,98 @@
+/* TS35 mobile design tokens. See DESIGN.md §4. */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap");
+
+:root {
+  /* Surfaces */
+  --bg: #0B0D11;
+  --surface: #151920;
+  --surface-2: #171B22;
+  --surface-3: #22272F;
+  --surface-selected: #1E2530;
+  --console-bg: #06080B;
+  --line: #252A33;
+  --line-strong: #2A3039;
+  --divider: #222730;
+
+  /* Text */
+  --text: #EEF1F5;
+  --text-2: #C9D0DA;
+  --muted: #98A2B3;
+  --disabled: #3A414C;
+
+  /* Accents (TS35 tile colours) */
+  --green: #34C77B;   /* ok, on, connected, X axis */
+  --orange: #F5A524;  /* nozzle, heat, warning, triggered, Y axis */
+  --blue: #5B9BFF;    /* bed, filament, info, Z axis */
+  --red: #FF5D57;     /* print, stop, delete */
+
+  /* Dark text on solid accent fills */
+  --on-green: #07160E;
+  --on-orange: #1C1302;
+  --on-blue: #06101F;
+  --on-red: #1A0807;
+
+  /* Tints (tile / chip backgrounds) */
+  --green-tint: rgba(52, 199, 123, .13);
+  --orange-tint: rgba(245, 165, 36, .13);
+  --blue-tint: rgba(91, 155, 255, .13);
+  --red-tint: rgba(255, 93, 87, .14);
+
+  /* Console log colours */
+  --log-cmd: #F5A524;
+  --log-ok: #9FD8B5;
+  --log-warn: #FF8A85;
+
+  /* Type */
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --fs-caption: 12px;
+  --fs-micro: 11px;
+  --fs-body: 15px;
+  --fs-button: 16px;
+  --fs-tile: 17px;
+  --fs-title: 22px;
+  --fs-title-home: 24px;
+  --fs-value: 28px;
+  --fs-hero: 52px;
+  --fs-keypad: 80px;
+
+  /* Spacing */
+  --pad-top: max(52px, env(safe-area-inset-top));
+  --pad-x: 16px;
+  --pad-bottom: max(28px, env(safe-area-inset-bottom));
+  --gap-section: 14px;
+  --gap-tile: 12px;
+  --gap-group: 8px;
+
+  /* Radii */
+  --r-seg: 10px;
+  --r-sm: 14px;
+  --r-btn: 18px;
+  --r-card: 20px;
+  --r-card-lg: 24px;
+
+  /* Sizes */
+  --h-header: 48px;
+  --size-icon-btn: 44px;
+  --size-stepper: 48px;
+  --h-primary: 56px;
+  --size-print-ctrl: 64px;
+  --switch-w: 52px;
+  --switch-h: 30px;
+}
+
+/* Screen shell: exactly one viewport, no scrolling */
+.screen {
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: var(--pad-top) var(--pad-x) var(--pad-bottom);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+.screen > .fill { flex: 1; min-height: 0; } /* the one flexible block per screen */
+.num { font-family: var(--font-mono); font-weight: 700; }

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Tuning</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Printing.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <div style="flex:1;display:flex;flex-direction:column;gap:1px">
+      <h1 style="margin:0;font-size:22px;font-weight:700">Tune print</h1>
+      <span style="font-size:12px;color:#98A2B3">Applies live · 62% done</span>
+    </div>
+    <button onClick="{{ reset }}" style="height:44px;padding:0 14px;border:0;border-radius:14px;background:#171B22;color:#98A2B3;font-size:14px;font-weight:600">Reset</button>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+      <div style="height:62px;box-sizing:border-box;background:#151920;border-radius:18px;padding:0 8px 0 14px;display:flex;align-items:center;gap:10px">
+        <span style="width:8px;height:8px;border-radius:4px;background:{{ r.color }};flex:none"></span>
+        <span style="flex:1;display:flex;flex-direction:column;gap:1px"><span style="font-size:15px;font-weight:600">{{ r.label }}</span><span style="font-size:11px;color:#98A2B3">{{ r.sub }}</span></span>
+        <button onClick="{{ r.down }}" aria-label="{{ r.downLabel }}" style="width:46px;height:46px;border:0;border-radius:13px;background:#22272F;color:#EEF1F5;display:grid;place-items:center"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <span style="width:78px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700">{{ r.value }}</span>
+        <button onClick="{{ r.up }}" aria-label="{{ r.upLabel }}" style="width:46px;height:46px;border:0;border-radius:13px;background:#22272F;color:#EEF1F5;display:grid;place-items:center"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:8px">
+    <button style="border:0;border-radius:18px;background:rgba(91,155,255,.13);color:#EEF1F5;display:flex;align-items:center;gap:10px;padding:0 14px;text-align:left"><span style="width:36px;height:36px;border-radius:11px;background:#5B9BFF;color:#06101F;display:grid;place-items:center;flex:none"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></span><span style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Swap filament</span><span style="font-size:11px;color:#98A2B3">Pause &amp; change</span></span></button>
+    <a href="Console.dc.html" style="border-radius:18px;background:rgba(245,165,36,.13);display:flex;align-items:center;gap:10px;padding:0 14px"><span style="width:36px;height:36px;border-radius:11px;background:#F5A524;color:#1C1302;display:grid;place-items:center;flex:none"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"/></svg></span><span style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">G-code</span><span style="font-size:11px;color:#98A2B3">Send a command</span></span></a>
+    <button onClick="{{ toggleOff }}" style="border:0;border-radius:18px;background:#151920;color:#EEF1F5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px;text-align:left"><span style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Auto-off</span><span style="font-size:11px;color:#98A2B3">Needs power module</span></span><span style="{{ offTrack }}"><span style="width:20px;height:20px;border-radius:10px;background:#fff"></span></span></button>
+    <button onClick="{{ toggleSave }}" style="border:0;border-radius:18px;background:#151920;color:#EEF1F5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px;text-align:left"><span style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Autosave</span><span style="font-size:11px;color:#98A2B3">Resume after outage</span></span><span style="{{ saveTrack }}"><span style="width:20px;height:20px;border-radius:10px;background:#fff"></span></span></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = this.defaults(); }
+  defaults() { return { speed: 100, flow: 100, fan: 100, noz: 205, bed: 60, z: 0, off: true, save: true }; }
+  renderVals() {
+    const s = this.state;
+    const defs = [
+      ['speed', 'Print speed', 'Feed rate', '#34C77B', 5, 10, 300, '%', 0],
+      ['flow', 'Flow', 'Extrusion multiplier', '#34C77B', 1, 50, 200, '%', 0],
+      ['fan', 'Part fan', 'Cooling', '#34C77B', 10, 0, 100, '%', 0],
+      ['noz', 'Nozzle 1', 'Now 205°', '#F5A524', 5, 0, 300, '°', 0],
+      ['bed', 'Bed', 'Now 60°', '#5B9BFF', 5, 0, 120, '°', 0],
+      ['z', 'Z offset', 'Babystep', '#FF5D57', 0.02, -2, 2, '', 2]
+    ];
+    const track = (on) => 'width:44px;height:26px;border-radius:13px;padding:3px;box-sizing:border-box;display:flex;flex:none;justify-content:' + (on ? 'flex-end' : 'flex-start') + ';background:' + (on ? '#34C77B' : '#2A3039');
+    return {
+      rows: defs.map(([k, label, sub, color, step, lo, hi, unit, dp]) => {
+        const set = (d) => () => this.setState({ [k]: Math.round(Math.max(lo, Math.min(hi, s[k] + d)) * 100) / 100 });
+        const v = s[k];
+        return { label, sub, color, value: (k === 'z' && v > 0 ? '+' : '') + v.toFixed(dp) + unit,
+          down: set(-step), up: set(step), downLabel: 'Lower ' + label, upLabel: 'Raise ' + label };
+      }),
+      offTrack: track(s.off), saveTrack: track(s.save),
+      toggleOff: () => this.setState({ off: !s.off }), toggleSave: () => this.setState({ save: !s.save }),
+      reset: () => this.setState(this.defaults())
+    };
+  }
+}
+</script>
+</body>
+</html>

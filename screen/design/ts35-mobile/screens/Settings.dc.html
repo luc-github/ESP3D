@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+.row{height:50px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #222730;font-size:15px}
+.row:last-child{border-bottom:0}
+.val{font-size:14px;color:#98A2B3;display:flex;align-items:center;gap:4px}
+.h{font-size:12px;font-weight:600;color:#98A2B3;letter-spacing:.06em;text-transform:uppercase;padding:0 4px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Main.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Settings</h1>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex;flex-direction:column;gap:10px">
+    <span class="h">Screen</span>
+    <div style="background:#151920;border-radius:20px;padding:0 16px">
+      <sc-for list="{{ toggles }}" as="t" hint-placeholder-count="4">
+        <div class="row">
+          <span style="flex:1;display:flex;flex-direction:column;gap:1px"><span>{{ t.label }}</span><span style="font-size:11px;color:#98A2B3">{{ t.sub }}</span></span>
+          <button onClick="{{ t.flip }}" aria-pressed="{{ t.on }}" aria-label="{{ t.label }}" style="{{ t.track }}"><span style="width:22px;height:22px;border-radius:11px;background:#fff;display:block"></span></button>
+        </div>
+      </sc-for>
+      <button class="row" style="width:100%;border-left:0;border-right:0;border-top:0;background:transparent;color:#EEF1F5;padding:0;text-align:left"><span style="flex:1">Language</span><span class="val">English<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></span></button>
+    </div>
+
+    <span class="h" style="margin-top:4px">Machine</span>
+    <div style="background:#151920;border-radius:20px;padding:0 16px">
+      <button class="row" style="width:100%;border-left:0;border-right:0;border-top:0;background:transparent;color:#EEF1F5;padding:0;text-align:left"><span style="flex:1">Build size</span><span class="val" style="font-family:'JetBrains Mono',monospace">220×220×250<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></span></button>
+      <button class="row" style="width:100%;border-left:0;border-right:0;border-top:0;background:transparent;color:#EEF1F5;padding:0;text-align:left"><span style="flex:1">Kinematics</span><span class="val">Cartesian<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></span></button>
+      <a href="Endstops.dc.html" class="row"><span style="flex:1">Endstops</span><span class="val">X·Y·Z at MIN<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></span></a>
+      <button class="row" style="width:100%;border:0;background:transparent;color:#EEF1F5;padding:0;text-align:left"><span style="flex:1">Touch calibration</span><span class="val">Run<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></span></button>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <span style="font-size:12px;color:#98A2B3;text-align:center">Saving needs EEPROM_SETTINGS enabled in firmware</span>
+    <div style="display:flex;gap:8px">
+      <button style="width:110px;height:56px;border:0;border-radius:18px;background:#171B22;color:#EEF1F5;font-size:15px;font-weight:600">Revert</button>
+      <button style="flex:1;height:56px;border:0;border-radius:18px;background:#34C77B;color:#07160E;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8M7 21v-7h10v7"/></svg>Save to EEPROM</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { warn: true, end: true, save: true, off: false }; }
+  renderVals() {
+    const s = this.state;
+    const track = (on) => 'width:48px;height:28px;border:0;border-radius:14px;padding:3px;flex:none;display:flex;justify-content:' + (on ? 'flex-end' : 'flex-start') + ';background:' + (on ? '#34C77B' : '#2A3039');
+    return {
+      toggles: [['warn', 'Warning sound', 'Beep on errors and alerts'], ['end', 'Finish sound', 'Beep when a print ends'], ['save', 'Autosave', 'Resume after power loss'], ['off', 'Auto power off', 'Needs the power module']].map(([k, label, sub]) => ({
+        label, sub, on: s[k], track: track(s[k]), flip: () => this.setState({ [k]: !s[k] })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

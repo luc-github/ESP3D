@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Endstop monitor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.op{flex:1;height:48px;border-radius:14px;background:#0B0D11;border:1px solid #2A3039;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;color:#98A2B3;box-sizing:border-box}
+.tr{flex:1;height:48px;border-radius:14px;background:#F5A524;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:700;color:#1C1302;box-sizing:border-box}
+.dot{width:8px;height:8px;border-radius:4px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Tools.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Endstops</h1>
+    <span style="height:30px;padding:0 10px;border-radius:10px;background:rgba(52,199,123,.13);color:#34C77B;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px"><span class="dot" style="background:#34C77B"></span>Live · 1 s</span>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px">
+    <div style="background:#151920;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;gap:8px;padding-left:52px;font-size:12px;color:#98A2B3"><span style="flex:1;text-align:center">MIN</span><span style="flex:1;text-align:center">MAX</span></div>
+      <div style="display:flex;align-items:center;gap:8px"><span style="width:44px;font-size:20px;font-weight:700;color:#34C77B">X</span><span class="tr"><span class="dot" style="background:#1C1302"></span>Triggered</span><span class="op"><span class="dot" style="background:#3A414C"></span>Open</span></div>
+      <div style="display:flex;align-items:center;gap:8px"><span style="width:44px;font-size:20px;font-weight:700;color:#F5A524">Y</span><span class="op"><span class="dot" style="background:#3A414C"></span>Open</span><span class="op"><span class="dot" style="background:#3A414C"></span>Open</span></div>
+      <div style="display:flex;align-items:center;gap:8px"><span style="width:44px;font-size:20px;font-weight:700;color:#5B9BFF">Z</span><span class="op"><span class="dot" style="background:#3A414C"></span>Open</span><span class="op"><span class="dot" style="background:#3A414C"></span>Open</span></div>
+    </div>
+
+    <div style="background:#151920;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+      <span style="font-size:14px;font-weight:600">Filament runout sensors</span>
+      <div style="display:flex;align-items:center;gap:8px"><span style="flex:1;font-size:14px;color:#C9D0DA">Sensor 1</span><span class="op" style="flex:none;width:140px"><span class="dot" style="background:#3A414C"></span>Open</span></div>
+      <div style="display:flex;align-items:center;gap:8px"><span style="flex:1;font-size:14px;color:#C9D0DA">Sensor 2</span><span class="op" style="flex:none;width:140px"><span class="dot" style="background:#3A414C"></span>Open</span></div>
+    </div>
+
+    <div style="background:#151920;border-radius:18px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start">
+      <span style="width:36px;height:36px;border-radius:11px;background:rgba(91,155,255,.16);color:#5B9BFF;display:grid;place-items:center;flex:none"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></span>
+      <span style="font-size:13px;line-height:1.45;color:#C9D0DA">Press each switch by hand. Its box should turn orange; if a different one lights up, the wiring or the MIN/MAX setting is swapped.</span>
+    </div>
+  </div>
+
+  <a href="Settings.dc.html" style="height:52px;border-radius:16px;background:#171B22;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>Endstop setup (MIN / MAX)</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

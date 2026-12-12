@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Preheat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Main.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Preheat</h1>
+    <button onClick="{{ coolDown }}" style="height:44px;padding:0 14px;border:0;border-radius:14px;background:#171B22;color:#5B9BFF;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7"/></svg>Cool down</button>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+    <sc-for list="{{ presets }}" as="p" hint-placeholder-count="3">
+      <button onClick="{{ p.pick }}" style="{{ p.style }}">
+        <span style="font-size:15px;font-weight:700">{{ p.name }}</span>
+        <span style="font-size:12px;font-family:'JetBrains Mono',monospace;opacity:.8">{{ p.temps }}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="flex:1;min-height:0;background:#151920;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:13px;color:#98A2B3;font-weight:500">Last 5 minutes</span>
+      <span style="display:flex;gap:12px;font-size:12px;color:#98A2B3">
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:3px;border-radius:2px;background:#F5A524"></span>Nozzle</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:3px;border-radius:2px;background:#5B9BFF"></span>Bed</span>
+      </span>
+    </div>
+    <svg viewBox="0 0 320 150" preserveAspectRatio="none" style="flex:1;min-height:0;width:100%" role="img" aria-label="Temperature history: nozzle rising toward target, bed rising toward target">
+      <path d="M0 37.5H320M0 75H320M0 112.5H320" stroke="#232831" stroke-width="1"/>
+      <path d="M0 40H320" stroke="#F5A524" stroke-width="1.5" stroke-dasharray="4 5" opacity=".6"/>
+      <path d="M0 112H320" stroke="#5B9BFF" stroke-width="1.5" stroke-dasharray="4 5" opacity=".6"/>
+      <path d="M0 140C60 140 90 138 130 110S200 52 240 44 300 41 320 40" stroke="#F5A524" stroke-width="2.5"/>
+      <path d="M0 141C70 141 120 138 170 128S260 115 320 113" stroke="#5B9BFF" stroke-width="2.5"/>
+    </svg>
+  </div>
+
+  <div style="background:#151920;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="font-size:16px;font-weight:600">Nozzle</span>
+      <div style="display:flex;background:#0B0D11;border-radius:10px;padding:3px">
+        <button onClick="{{ pickE0 }}" style="{{ e0Style }}">E1</button>
+        <button onClick="{{ pickE1 }}" style="{{ e1Style }}">E2</button>
+      </div>
+      <span style="flex:1"></span>
+      <button onClick="{{ toggleNozzle }}" aria-pressed="{{ nozzleOn }}" aria-label="Nozzle heater" style="{{ nozzleTrack }}"><span style="{{ nozzleKnob }}"></span></button>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="display:flex;flex-direction:column;flex:1">
+        <span style="font-size:12px;color:#98A2B3">Now</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:700;color:#F5A524">{{ nozzleNow }}°</span>
+      </div>
+      <button onClick="{{ nozzleDown }}" aria-label="Lower nozzle target" style="width:48px;height:48px;border:0;border-radius:14px;background:#22272F;color:#EEF1F5;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <a href="Keypad.dc.html" style="width:92px;height:48px;border-radius:14px;border:1.5px solid #F5A524;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box">
+        <span style="font-size:10px;color:#98A2B3;line-height:1">TARGET</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;line-height:1.2">{{ nozzleTarget }}°</span>
+      </a>
+      <button onClick="{{ nozzleUp }}" aria-label="Raise nozzle target" style="width:48px;height:48px;border:0;border-radius:14px;background:#22272F;color:#EEF1F5;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+  </div>
+
+  <div style="background:#151920;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="font-size:16px;font-weight:600;flex:1">Bed</span>
+      <button onClick="{{ toggleBed }}" aria-pressed="{{ bedOn }}" aria-label="Bed heater" style="{{ bedTrack }}"><span style="{{ bedKnob }}"></span></button>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="display:flex;flex-direction:column;flex:1">
+        <span style="font-size:12px;color:#98A2B3">Now</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:700;color:#5B9BFF">{{ bedNow }}°</span>
+      </div>
+      <button onClick="{{ bedDown }}" aria-label="Lower bed target" style="width:48px;height:48px;border:0;border-radius:14px;background:#22272F;color:#EEF1F5;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <a href="Keypad.dc.html" style="width:92px;height:48px;border-radius:14px;border:1.5px solid #5B9BFF;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box">
+        <span style="font-size:10px;color:#98A2B3;line-height:1">TARGET</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;line-height:1.2">{{ bedTarget }}°</span>
+      </a>
+      <button onClick="{{ bedUp }}" aria-label="Raise bed target" style="width:48px;height:48px;border:0;border-radius:14px;background:#22272F;color:#EEF1F5;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+  </div>
+
+  <button onClick="{{ heatAll }}" style="height:56px;border:0;border-radius:18px;background:#F5A524;color:#1C1302;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg>{{ heatLabel }}</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { preset: 'PLA', nT: 200, bT: 60, nOn: true, bOn: true, e: 0 }; }
+  renderVals() {
+    const s = this.state;
+    const list = [['PLA', 200, 60], ['PETG', 235, 80], ['ABS', 240, 100]];
+    const track = (on) => 'width:52px;height:30px;border:0;border-radius:15px;padding:3px;display:flex;justify-content:' + (on ? 'flex-end' : 'flex-start') + ';background:' + (on ? '#34C77B' : '#2A3039');
+    const knob = 'width:24px;height:24px;border-radius:12px;background:#fff;display:block';
+    const seg = (on) => 'height:30px;padding:0 12px;border:0;border-radius:8px;font-size:13px;font-weight:600;background:' + (on ? '#2A3039' : 'transparent') + ';color:' + (on ? '#EEF1F5' : '#98A2B3');
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    return {
+      presets: list.map(([n, t, b]) => ({
+        name: n, temps: t + '° / ' + b + '°',
+        style: 'height:56px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;' + (s.preset === n ? 'background:#F5A524;color:#1C1302;border:0' : 'background:#151920;color:#EEF1F5;border:1px solid #252A33'),
+        pick: () => this.setState({ preset: n, nT: t, bT: b, nOn: true, bOn: true })
+      })),
+      nozzleOn: s.nOn, bedOn: s.bOn,
+      nozzleTrack: track(s.nOn), bedTrack: track(s.bOn), nozzleKnob: knob, bedKnob: knob,
+      e0Style: seg(s.e === 0), e1Style: seg(s.e === 1),
+      pickE0: () => this.setState({ e: 0 }), pickE1: () => this.setState({ e: 1 }),
+      nozzleNow: s.e === 0 ? 26 : 25, bedNow: 24,
+      nozzleTarget: s.nOn ? s.nT : 0, bedTarget: s.bOn ? s.bT : 0,
+      toggleNozzle: () => this.setState({ nOn: !s.nOn }), toggleBed: () => this.setState({ bOn: !s.bOn }),
+      nozzleDown: () => this.setState({ nT: clamp(s.nT - 5, 0, 300), preset: '' }),
+      nozzleUp: () => this.setState({ nT: clamp(s.nT + 5, 0, 300), preset: '' }),
+      bedDown: () => this.setState({ bT: clamp(s.bT - 5, 0, 120), preset: '' }),
+      bedUp: () => this.setState({ bT: clamp(s.bT + 5, 0, 120), preset: '' }),
+      coolDown: () => this.setState({ nOn: false, bOn: false, preset: '' }),
+      heatAll: () => this.setState({ nOn: true, bOn: true }),
+      heatLabel: (s.nOn || s.bOn) ? 'Heating to ' + (s.nOn ? s.nT : 0) + '° / ' + (s.bOn ? s.bT : 0) + '°' : 'Start heating'
+    };
+  }
+}
+</script>
+</body>
+</html>

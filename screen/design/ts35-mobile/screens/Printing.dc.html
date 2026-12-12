@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Printing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-weight:700}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0">
+      <span style="font-size:13px;font-weight:600;color:{{ stateColor }}">{{ stateLabel }}</span>
+      <h1 style="margin:0;font-size:22px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">model.gcode</h1>
+    </div>
+    <span style="height:30px;padding:0 10px;border-radius:10px;background:#171B22;font-size:12px;color:#98A2B3;display:flex;align-items:center;gap:5px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8"/></svg>Autosave</span>
+    <span style="height:30px;padding:0 10px;border-radius:10px;background:#171B22;font-size:12px;color:#98A2B3;display:flex;align-items:center;gap:5px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>Auto-off</span>
+  </div>
+
+  <div style="flex:1;min-height:0;background:#151920;border-radius:24px;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
+    <div style="position:relative;width:200px;height:200px">
+      <svg viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
+        <circle cx="100" cy="100" r="86" stroke="#22272F" stroke-width="14"/>
+        <circle cx="100" cy="100" r="86" stroke="{{ ringColor }}" stroke-width="14" stroke-dasharray="335 541" transform="rotate(-90 100 100)"/>
+      </svg>
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">
+        <span class="mono" style="font-size:52px;line-height:1">62<span style="font-size:24px;color:#98A2B3">%</span></span>
+        <span style="font-size:13px;color:#98A2B3">Layer 21 of 48</span>
+      </div>
+    </div>
+    <div style="align-self:stretch;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:2px"><span style="font-size:11px;color:#98A2B3">Elapsed</span><span class="mono" style="font-size:16px">00:23:41</span></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:2px;border-left:1px solid #252A33;border-right:1px solid #252A33"><span style="font-size:11px;color:#98A2B3">Remaining</span><span class="mono" style="font-size:16px;color:#34C77B">~14 m</span></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:2px"><span style="font-size:11px;color:#98A2B3">Z height</span><span class="mono" style="font-size:16px">4.20</span></div>
+    </div>
+  </div>
+
+  <a href="Tuning.dc.html" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+    <div style="background:#151920;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;color:#98A2B3">Nozzle 1</span><span class="mono" style="font-size:20px;color:#F5A524">205°</span><span style="font-size:11px;color:#98A2B3">of 205°</span></div>
+    <div style="background:#151920;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;color:#98A2B3">Nozzle 2</span><span class="mono" style="font-size:20px;color:#98A2B3">31°</span><span style="font-size:11px;color:#98A2B3">off</span></div>
+    <div style="background:#151920;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;color:#98A2B3">Bed</span><span class="mono" style="font-size:20px;color:#5B9BFF">60°</span><span style="font-size:11px;color:#98A2B3">of 60°</span></div>
+  </a>
+
+  <a href="Tuning.dc.html" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+    <div style="background:#151920;border-radius:18px;padding:12px;display:flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="color:#98A2B3;flex:none"><path d="M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg><span style="display:flex;flex-direction:column"><span style="font-size:11px;color:#98A2B3">Speed</span><span class="mono" style="font-size:16px">100%</span></span></div>
+    <div style="background:#151920;border-radius:18px;padding:12px;display:flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="color:#98A2B3;flex:none"><path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/></svg><span style="display:flex;flex-direction:column"><span style="font-size:11px;color:#98A2B3">Flow</span><span class="mono" style="font-size:16px">100%</span></span></div>
+    <div style="background:#151920;border-radius:18px;padding:12px;display:flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="color:#98A2B3;flex:none"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7s3 4-2 7M14 12c4 0 7 1 7 4s-4 3-7-2M12 14c0 4-1 7-4 7s-3-4 2-7M10 12c-4 0-7-1-7-4s4-3 7 2"/></svg><span style="display:flex;flex-direction:column"><span style="font-size:11px;color:#98A2B3">Fan</span><span class="mono" style="font-size:16px">100%</span></span></div>
+  </a>
+
+  <div style="display:flex;gap:8px">
+    <a href="Finished.dc.html" aria-label="Stop print" style="width:64px;height:64px;border-radius:20px;background:rgba(255,93,87,.14);color:#FF5D57;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></a>
+    <button onClick="{{ toggle }}" style="flex:1;height:64px;border:0;border-radius:20px;background:{{ mainBg }};color:#0B0D11;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px">
+      <sc-if value="{{ paused }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></sc-if>
+      <sc-if value="{{ running }}" hint-placeholder-val="{{ true }}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M16 4v16"/></svg></sc-if>
+      {{ mainLabel }}
+    </button>
+    <a href="Tuning.dc.html" aria-label="Tune" style="width:64px;height:64px;border-radius:20px;background:#171B22;color:#EEF1F5;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { paused: false }; }
+  renderVals() {
+    const p = this.state.paused;
+    return {
+      paused: p, running: !p,
+      stateLabel: p ? 'Paused' : 'Printing',
+      stateColor: p ? '#F5A524' : '#34C77B',
+      ringColor: p ? '#F5A524' : '#34C77B',
+      mainBg: p ? '#34C77B' : '#EEF1F5',
+      mainLabel: p ? 'Resume' : 'Pause',
+      toggle: () => this.setState({ paused: !p })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 G-code console</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button,input{font-family:Inter,sans-serif}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Tools.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">G-code console</h1>
+    <button onClick="{{ clear }}" style="height:44px;padding:0 14px;border:0;border-radius:14px;background:#171B22;color:#98A2B3;font-size:14px;font-weight:600">Clear</button>
+  </div>
+
+  <div style="flex:1;min-height:0;background:#06080B;border:1px solid #1E232B;border-radius:20px;padding:14px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.6">
+    <sc-for list="{{ log }}" as="l" hint-placeholder-count="8">
+      <span style="color:{{ l.color }};white-space:pre-wrap;word-break:break-all">{{ l.text }}</span>
+    </sc-for>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+    <sc-for list="{{ chips }}" as="c" hint-placeholder-count="6">
+      <button onClick="{{ c.tap }}" style="height:52px;border:0;border-radius:14px;background:#151920;color:#EEF1F5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px">
+        <span style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#F5A524">{{ c.code }}</span>
+        <span style="font-size:11px;color:#98A2B3">{{ c.label }}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="display:flex;gap:8px">
+    <label style="flex:1;height:56px;border-radius:18px;background:#151920;border:1px solid #2A3039;display:flex;align-items:center;gap:8px;padding:0 14px;box-sizing:border-box">
+      <span style="font-family:'JetBrains Mono',monospace;color:#F5A524;font-weight:700">&gt;</span>
+      <input aria-label="G-code command" value="{{ draft }}" onChange="{{ onType }}" placeholder="Type a command, e.g. G28" style="flex:1;min-width:0;border:0;outline:0;background:transparent;color:#EEF1F5;font-family:'JetBrains Mono',monospace;font-size:15px">
+    </label>
+    <button onClick="{{ send }}" aria-label="Send command" style="width:56px;height:56px;border:0;border-radius:18px;background:#F5A524;color:#1C1302;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { draft: '', log: [
+      ['>>> M119', 'cmd'], ['Reporting endstop status', 'ok'], ['x_min: TRIGGERED', 'warn'], ['x_max: open', 'ok'], ['y_min: open', 'ok'], ['y_max: open', 'ok'],
+      ['z_min: open', 'ok'], ['z_max: open', 'ok'], ['>>> M105', 'cmd'], ['ok T:27.9 /0.0 B:30.3 /0.0 T0:27.9 /0.0 @:0 B@:0', 'ok'], ['>>> M115', 'cmd'], ['FIRMWARE_NAME:Marlin 2.1 PROTOCOL_VERSION:1.0', 'ok']
+    ] };
+  }
+  renderVals() {
+    const s = this.state;
+    const colors = { cmd: '#F5A524', ok: '#9FD8B5', warn: '#FF8A85' };
+    const replies = { M114: 'X:0.00 Y:0.00 Z:0.00 E:0.00', M105: 'ok T:27.9 /0.0 B:30.3 /0.0', G28: 'ok — homed X Y Z', M503: 'echo: Steps per unit: M92 X80 Y80 Z400 E93', M115: 'FIRMWARE_NAME:Marlin 2.1', M119: 'x_min: open  y_min: open  z_min: open' };
+    const run = (cmd) => {
+      const c = (cmd || '').trim().toUpperCase();
+      if (!c) return;
+      const key = c.split(' ')[0];
+      this.setState({ draft: '', log: [...s.log, ['>>> ' + c, 'cmd'], [replies[key] || 'ok', 'ok']].slice(-18) });
+    };
+    return {
+      draft: s.draft,
+      onType: (e) => this.setState({ draft: e.target.value }),
+      send: () => run(s.draft),
+      clear: () => this.setState({ log: [] }),
+      log: s.log.slice(-18).map(([text, k]) => ({ text, color: colors[k] })),
+      chips: [['G28', 'Home all'], ['M114', 'Position'], ['M105', 'Temps'], ['M119', 'Endstops'], ['M503', 'Settings'], ['M115', 'Firmware']].map(([code, label]) => ({ code, label, tap: () => run(code) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

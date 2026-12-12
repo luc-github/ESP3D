@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Wi-Fi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Main.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Wi-Fi</h1>
+    <button aria-label="Scan again" style="width:44px;height:44px;border:0;border-radius:14px;background:#171B22;color:#EEF1F5;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg></button>
+  </div>
+
+  <div style="background:rgba(52,199,123,.12);border:1px solid rgba(52,199,123,.35);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <span style="width:48px;height:48px;border-radius:14px;background:#34C77B;color:#07160E;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1"/></svg></span>
+      <span style="display:flex;flex-direction:column;gap:2px;flex:1"><span style="font-size:17px;font-weight:600">Workshop</span><span style="font-size:13px;color:#34C77B;font-weight:500">Connected · remote control on</span></span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+      <div style="background:#0B0D11;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;color:#98A2B3">Local IP</span><span style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700">192.168.1.57</span></div>
+      <div style="background:#0B0D11;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;color:#98A2B3">Serial number</span><span style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700">123456</span></div>
+    </div>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex;flex-direction:column;gap:8px">
+    <span style="font-size:13px;color:#98A2B3;font-weight:500;padding:0 4px">Available networks</span>
+    <sc-for list="{{ nets }}" as="n" hint-placeholder-count="5">
+      <button onClick="{{ n.pick }}" style="{{ n.style }}">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="color:{{ n.color }}"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1"/></svg>
+        <span style="flex:1;text-align:left;font-size:15px;font-weight:500">{{ n.name }}</span>
+        <span style="font-size:12px;color:#98A2B3">{{ n.meta }}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="color:#98A2B3"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="background:#151920;border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px">
+    <span style="width:40px;height:40px;border-radius:12px;background:rgba(91,155,255,.16);color:#5B9BFF;display:grid;place-items:center;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></span>
+    <span style="font-size:13px;color:#98A2B3;line-height:1.4">Send prints straight from Cura with the <span style="color:#EEF1F5;font-weight:600">WiFi Helper</span> plugin.</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 'Workshop' }; }
+  renderVals() {
+    const list = [['Workshop', 'Strong'], ['Home-2.4G', 'Good'], ['Garage_AP', 'Good'], ['Office Guest', 'Weak'], ['Neighbour-5G', 'Weak']];
+    return {
+      nets: list.map(([name, q]) => {
+        const on = this.state.sel === name;
+        return {
+          name, meta: on ? 'Connected' : q,
+          color: q === 'Weak' ? '#98A2B3' : '#34C77B',
+          style: 'height:56px;flex:none;border-radius:16px;padding:0 14px;display:flex;align-items:center;gap:12px;color:#EEF1F5;' + (on ? 'background:#1E2530;border:1px solid #34C77B' : 'background:#151920;border:1px solid transparent'),
+          pick: () => this.setState({ sel: name })
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

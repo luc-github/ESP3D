@@ -1,0 +1,28 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-12T16:50:00Z"},"title":"TS35 mobile printer screens","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"Home","is_interactive":true},
+"Preheat.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"Preheat","is_interactive":true},
+"Keypad.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"Set value (keypad)","is_interactive":true},
+"Motion.dc.html":{"x":1410,"y":0,"w":390,"h":844,"title":"Motion","is_interactive":true},
+"Filament.dc.html":{"x":1880,"y":0,"w":390,"h":844,"title":"Change filament","is_interactive":true},
+"Network.dc.html":{"x":2350,"y":0,"w":390,"h":844,"title":"Wi-Fi","is_interactive":true},
+"Files.dc.html":{"x":0,"y":1240,"w":390,"h":844,"title":"Print: file list","is_interactive":true},
+"Confirm.dc.html":{"x":470,"y":1240,"w":390,"h":844,"title":"Confirm print","is_interactive":true},
+"Printing.dc.html":{"x":940,"y":1240,"w":390,"h":844,"title":"Printing","is_interactive":true},
+"Tuning.dc.html":{"x":1410,"y":1240,"w":390,"h":844,"title":"Tuning","is_interactive":true},
+"Finished.dc.html":{"x":1880,"y":1240,"w":390,"h":844,"title":"Print finished","is_interactive":true},
+"Recovery.dc.html":{"x":2350,"y":1240,"w":390,"h":844,"title":"Power-loss recovery","is_interactive":true},
+"Tools.dc.html":{"x":0,"y":2480,"w":390,"h":844,"title":"Tools","is_interactive":true},
+"Leveling.dc.html":{"x":470,"y":2480,"w":390,"h":844,"title":"Leveling guide","is_interactive":true},
+"Endstops.dc.html":{"x":940,"y":2480,"w":390,"h":844,"title":"Endstop monitor","is_interactive":true},
+"Console.dc.html":{"x":1410,"y":2480,"w":390,"h":844,"title":"G-code console","is_interactive":true},
+"Settings.dc.html":{"x":1880,"y":2480,"w":390,"h":844,"title":"Settings","is_interactive":true},
+"About.dc.html":{"x":2350,"y":2480,"w":390,"h":844,"title":"About & firmware","is_interactive":true}
+},
+"order":["Main.dc.html","Preheat.dc.html","Keypad.dc.html","Motion.dc.html","Filament.dc.html","Network.dc.html","Files.dc.html","Confirm.dc.html","Printing.dc.html","Tuning.dc.html","Finished.dc.html","Recovery.dc.html","Tools.dc.html","Leveling.dc.html","Endstops.dc.html","Console.dc.html","Settings.dc.html","About.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-260,"text":"Home & machine control","kind":"title1","maxW":2740},
+"t2":{"x":0,"y":980,"text":"Printing flow","kind":"title1","maxW":2740},
+"t3":{"x":0,"y":2220,"text":"Tools & setup","kind":"title1","maxW":2740}
+},
+"designSystems":[]}

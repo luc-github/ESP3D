@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Power-loss recovery</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.k{font-size:11px;color:#98A2B3}.v{font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700}
+.cell{background:#0B0D11;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Main.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Recovery</h1>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:16px">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+      <span style="width:84px;height:84px;border-radius:42px;background:rgba(245,165,36,.15);color:#F5A524;display:grid;place-items:center"><svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>
+      <span style="font-size:24px;font-weight:700;letter-spacing:-0.01em">Unfinished print found</span>
+      <span style="font-size:14px;color:#98A2B3;line-height:1.45;max-width:300px">Power was lost during a print. The printer saved where it stopped and can pick up from that layer.</span>
+    </div>
+
+    <div style="background:#151920;border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <span style="font-size:16px;font-weight:600">model.gcode</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;color:#F5A524">62%</span>
+      </div>
+      <div style="height:8px;border-radius:4px;background:#22272F;overflow:hidden"><div style="width:62%;height:100%;background:#F5A524;border-radius:4px"></div></div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+        <div class="cell"><span class="k">X</span><span class="v">112.40</span></div>
+        <div class="cell"><span class="k">Y</span><span class="v">98.10</span></div>
+        <div class="cell"><span class="k">Z</span><span class="v">4.20</span></div>
+        <div class="cell"><span class="k">Nozzle</span><span class="v" style="color:#F5A524">205°</span></div>
+        <div class="cell"><span class="k">Bed</span><span class="v" style="color:#5B9BFF">60°</span></div>
+        <div class="cell"><span class="k">Fan</span><span class="v">100%</span></div>
+        <div class="cell"><span class="k">Speed</span><span class="v">100%</span></div>
+        <div class="cell"><span class="k">Flow</span><span class="v">100%</span></div>
+        <div class="cell"><span class="k">Elapsed</span><span class="v">00:23</span></div>
+      </div>
+    </div>
+  </div>
+
+  <a href="Printing.dc.html" style="height:56px;border-radius:18px;background:#F5A524;color:#1C1302;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Resume print</a>
+  <div style="display:flex;gap:8px">
+    <a href="Main.dc.html" style="flex:1;height:52px;border-radius:16px;background:#171B22;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center">Not now</a>
+    <a href="Main.dc.html" style="flex:1;height:52px;border-radius:16px;background:rgba(255,93,87,.14);color:#FF5D57;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center">Discard</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

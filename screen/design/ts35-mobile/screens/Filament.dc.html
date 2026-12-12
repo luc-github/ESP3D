@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Change filament</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Main.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Filament</h1>
+    <div style="display:flex;background:#151920;border-radius:12px;padding:4px">
+      <button onClick="{{ pickE0 }}" style="{{ e0Style }}">E1</button>
+      <button onClick="{{ pickE1 }}" style="{{ e1Style }}">E2</button>
+    </div>
+  </div>
+
+  <div style="background:#151920;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;align-items:baseline;justify-content:space-between">
+      <span style="font-size:14px;font-weight:600">Nozzle {{ eNum }}</span>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#F5A524">{{ now }}° <span style="color:#98A2B3;font-size:14px">/ 200°</span></span>
+    </div>
+    <div style="height:8px;border-radius:4px;background:#22272F;overflow:hidden"><div style="width:{{ pct }};height:100%;background:#F5A524;border-radius:4px"></div></div>
+    <span style="font-size:12px;color:{{ noteColor }}">{{ note }}</span>
+  </div>
+
+  <div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+    <button style="border:0;border-radius:24px;background:#5B9BFF;color:#06101F;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:18px;text-align:left">
+      <span style="width:52px;height:52px;border-radius:16px;background:#06101F;color:#5B9BFF;display:grid;place-items:center"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v14M6 11l6 6 6-6M5 21h14"/></svg></span>
+      <span style="display:flex;flex-direction:column;gap:4px"><span style="font-size:20px;font-weight:700">Load</span><span style="font-size:13px;font-weight:500">Feeds 100 mm into the nozzle</span></span>
+    </button>
+    <button style="border:0;border-radius:24px;background:#151920;color:#EEF1F5;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:18px;text-align:left">
+      <span style="width:52px;height:52px;border-radius:16px;background:rgba(91,155,255,.16);color:#5B9BFF;display:grid;place-items:center"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V7M6 13l6-6 6 6M5 3h14"/></svg></span>
+      <span style="display:flex;flex-direction:column;gap:4px"><span style="font-size:20px;font-weight:700">Unload</span><span style="font-size:13px;color:#98A2B3;font-weight:500">Retracts 100 mm out of the hotend</span></span>
+    </button>
+  </div>
+
+  <div style="background:#151920;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+    <span style="font-size:14px;font-weight:600">Manual extrude</span>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="font-size:12px;color:#98A2B3;width:52px">Length</span>
+      <div style="flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:#0B0D11;border-radius:12px;padding:4px">
+        <sc-for list="{{ lens }}" as="l" hint-placeholder-count="4"><button onClick="{{ l.pick }}" style="{{ l.style }}">{{ l.label }}</button></sc-for>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="font-size:12px;color:#98A2B3;width:52px">Speed</span>
+      <div style="flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#0B0D11;border-radius:12px;padding:4px">
+        <sc-for list="{{ speeds }}" as="s" hint-placeholder-count="3"><button onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button></sc-for>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:2px">
+      <button onClick="{{ retract }}" style="height:52px;border:1px solid #2A3039;border-radius:16px;background:transparent;color:#EEF1F5;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Retract</button>
+      <button onClick="{{ extrude }}" style="height:52px;border:0;border-radius:16px;background:#F5A524;color:#1C1302;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>Extrude</button>
+    </div>
+    <span style="font-size:12px;color:#98A2B3;text-align:center">Extruded this session: <span style="font-family:'JetBrains Mono',monospace;color:#EEF1F5">{{ total }} mm</span></span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { e: 0, len: 10, spd: 'Normal', total: 0 }; }
+  renderVals() {
+    const s = this.state;
+    const seg = (on) => 'height:36px;border:0;border-radius:9px;font-size:13px;font-weight:600;font-family:Inter,sans-serif;' + (on ? 'background:#EEF1F5;color:#0B0D11' : 'background:transparent;color:#98A2B3');
+    const now = s.e === 0 ? 198 : 174;
+    const ready = now >= 180;
+    return {
+      e0Style: 'height:36px;padding:0 14px;border:0;border-radius:9px;font-size:14px;font-weight:600;' + (s.e === 0 ? 'background:#EEF1F5;color:#0B0D11' : 'background:transparent;color:#98A2B3'),
+      e1Style: 'height:36px;padding:0 14px;border:0;border-radius:9px;font-size:14px;font-weight:600;' + (s.e === 1 ? 'background:#EEF1F5;color:#0B0D11' : 'background:transparent;color:#98A2B3'),
+      pickE0: () => this.setState({ e: 0 }), pickE1: () => this.setState({ e: 1 }),
+      eNum: s.e + 1, now, pct: Math.min(100, Math.round(now / 2)) + '%',
+      note: ready ? 'Hot enough to extrude' : 'Heating — extrusion unlocks at 180°',
+      noteColor: ready ? '#34C77B' : '#F5A524',
+      lens: [1, 5, 10, 50].map((v) => ({ label: v + ' mm', style: seg(s.len === v), pick: () => this.setState({ len: v }) })),
+      speeds: ['Slow', 'Normal', 'Fast'].map((v) => ({ label: v, style: seg(s.spd === v), pick: () => this.setState({ spd: v }) })),
+      extrude: () => this.setState({ total: s.total + s.len }),
+      retract: () => this.setState({ total: s.total - s.len }),
+      total: s.total
+    };
+  }
+}
+</script>
+</body>
+</html>

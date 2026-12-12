@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 About</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.row{height:48px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #222730;font-size:15px}
+.row:last-child{border-bottom:0}
+.v{font-family:'JetBrains Mono',monospace;font-size:14px;color:#C9D0DA}
+.n{width:28px;height:28px;border-radius:9px;background:rgba(91,155,255,.16);color:#5B9BFF;font-size:13px;font-weight:700;display:grid;place-items:center;flex:none}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Tools.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">About this screen</h1>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:center;gap:14px;padding:6px 4px">
+      <span style="width:64px;height:64px;border-radius:18px;background:#151920;border:1px solid #252A33;display:grid;place-items:center;color:#5B9BFF"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
+      <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:700">JZ-TS35</span><span style="font-size:13px;color:#98A2B3">JZ 3DP Touch Screen</span></span>
+    </div>
+
+    <div style="background:#151920;border-radius:20px;padding:0 16px">
+      <div class="row"><span>Screen version</span><span class="v">V3.0.0</span></div>
+      <div class="row"><span>Printer firmware</span><span class="v">Marlin</span></div>
+      <div class="row"><span>Serial number</span><span class="v">123456</span></div>
+      <div class="row"><span>Maker</span><span style="font-size:13px;color:#C9D0DA;text-align:right">ShenZhen JiZhi Technology</span></div>
+      <div class="row"><span>Updates</span><span class="v" style="color:#5B9BFF">github.com/miblooming</span></div>
+    </div>
+
+    <div style="background:#151920;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+      <span style="font-size:15px;font-weight:600">How to update</span>
+      <div style="display:flex;gap:12px;align-items:center"><span class="n">1</span><span style="font-size:14px;color:#C9D0DA">Copy <span style="font-family:'JetBrains Mono',monospace;color:#EEF1F5">UPDATE.BIN</span> to an SD card</span></div>
+      <div style="display:flex;gap:12px;align-items:center"><span class="n">2</span><span style="font-size:14px;color:#C9D0DA">Insert the card into the touch screen</span></div>
+      <div style="display:flex;gap:12px;align-items:center"><span class="n">3</span><span style="font-size:14px;color:#C9D0DA">Restart the screen</span></div>
+    </div>
+  </div>
+
+  <button style="height:56px;border:0;border-radius:18px;background:#5B9BFF;color:#06101F;font-family:Inter,sans-serif;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>Restart screen</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

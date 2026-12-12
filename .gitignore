@@ -15,3 +15,5 @@ to_do/
 discussions-consensus/
 /build/
 /.docker-cache/
+/embedded/dist/
+/embedded/server/

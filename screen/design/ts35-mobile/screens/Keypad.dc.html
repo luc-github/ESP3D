@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Set value</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Preheat.dc.html" aria-label="Cancel" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Nozzle 1 target</h1>
+  </div>
+
+  <div style="flex:1;min-height:0;background:#151920;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px">
+    <span style="font-size:13px;color:#98A2B3">Currently 26° · target 200°</span>
+    <div style="display:flex;align-items:flex-start;gap:4px">
+      <span style="font-family:'JetBrains Mono',monospace;font-size:80px;font-weight:700;line-height:1;color:#F5A524">{{ display }}</span>
+      <span style="font-size:24px;font-weight:600;color:#98A2B3;margin-top:8px">°C</span>
+    </div>
+    <span style="font-size:13px;color:{{ hintColor }}">{{ hint }}</span>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+    <sc-for list="{{ nudges }}" as="n" hint-placeholder-count="4">
+      <button onClick="{{ n.tap }}" style="height:48px;border:1px solid #2A3039;border-radius:14px;background:transparent;color:#EEF1F5;font-size:16px;font-weight:600;font-family:'JetBrains Mono',monospace">{{ n.label }}</button>
+    </sc-for>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,64px);gap:8px">
+    <sc-for list="{{ keys }}" as="k" hint-placeholder-count="12">
+      <button onClick="{{ k.tap }}" aria-label="{{ k.aria }}" style="border:0;border-radius:16px;background:#1A1E25;color:#EEF1F5;font-size:26px;font-weight:500;display:grid;place-items:center">{{ k.label }}</button>
+    </sc-for>
+  </div>
+
+  <a href="Preheat.dc.html" style="height:56px;border-radius:18px;background:#F5A524;color:#1C1302;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Set target</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { v: '210' }; }
+  renderVals() {
+    const v = this.state.v;
+    const num = parseFloat(v || '0') || 0;
+    const set = (x) => this.setState({ v: x });
+    const nudge = (d) => () => set(String(Math.max(0, Math.round((num + d) * 10) / 10)));
+    const type = (c) => () => {
+      if (c === '.' && v.includes('.')) return;
+      const next = v === '0' && c !== '.' ? c : v + c;
+      if (next.replace('.', '').length <= 5) set(next);
+    };
+    const keys = ['1','2','3','4','5','6','7','8','9','.','0','⌫'].map((c) => ({
+      label: c, aria: c === '⌫' ? 'Delete' : c,
+      tap: c === '⌫' ? () => set(v.length > 1 ? v.slice(0, -1) : '0') : type(c)
+    }));
+    const over = num > 300;
+    return {
+      display: v, keys,
+      nudges: [['−10', -10], ['−1', -1], ['+1', 1], ['+10', 10]].map(([l, d]) => ({ label: l, tap: nudge(d) })),
+      hint: over ? 'Above the 300° limit' : 'Allowed range 0–300°',
+      hintColor: over ? '#FF5D57' : '#98A2B3'
+    };
+  }
+}
+</script>
+</body>
+</html>

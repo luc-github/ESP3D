@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS35 Confirm print</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:inherit;text-decoration:none}a:hover{color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font-family:Inter,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:52px 16px 28px;display:flex;flex-direction:column;gap:14px;background:#0B0D11;color:#EEF1F5;font-family:Inter,sans-serif;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px;height:48px">
+    <a href="Files.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#171B22;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:700;flex:1">Start print?</h1>
+    <button aria-label="Delete file" style="width:44px;height:44px;border:0;border-radius:14px;background:rgba(255,93,87,.14);color:#FF5D57;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-13M9 7V4h6v3"/></svg></button>
+  </div>
+
+  <div style="flex:1;min-height:0;border-radius:24px;background:#151920;display:flex;align-items:center;justify-content:center;position:relative">
+    <svg viewBox="0 0 200 160" style="width:72%;height:80%" role="img" aria-label="Thumbnail of model.gcode">
+      <path d="M20 130l80 24 80-24-80-24z" fill="#1E2530" stroke="#2C3440" stroke-width="1.5"/>
+      <path d="M60 118V58l40-14 40 14v60l-40 14z" fill="#2B3D5E" stroke="#5B9BFF" stroke-width="1.5"/>
+      <path d="M60 58l40 14 40-14M100 72v60" stroke="#5B9BFF" stroke-width="1.5"/>
+      <path d="M60 58l40-14 40 14-40 14z" fill="#3A5585" stroke="#5B9BFF" stroke-width="1.5"/>
+      <path d="M100 72l40-14v60l-40 14z" fill="#22324D"/>
+      <path d="M100 72l40-14v60l-40 14z" stroke="#5B9BFF" stroke-width="1.5"/>
+    </svg>
+    <span style="position:absolute;left:14px;top:14px;font-size:11px;font-weight:600;color:#98A2B3;background:#0B0D11;border-radius:8px;padding:4px 8px">Slicer preview</span>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <span style="font-size:20px;font-weight:700">model.gcode</span>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+      <div style="background:#151920;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;color:#98A2B3">Est. time</span><span style="font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700">38 m</span></div>
+      <div style="background:#151920;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;color:#98A2B3">Filament</span><span style="font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700">3.2 m</span></div>
+      <div style="background:#151920;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:11px;color:#98A2B3">Size</span><span style="font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700">890 KB</span></div>
+    </div>
+  </div>
+
+  <div style="background:#151920;border-radius:20px;padding:4px 16px;display:flex;flex-direction:column">
+    <div style="display:flex;align-items:center;gap:12px;height:56px;border-bottom:1px solid #222730">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="color:#98A2B3"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg>
+      <span style="flex:1;font-size:15px">Sound when finished</span>
+      <button onClick="{{ toggleSound }}" aria-pressed="{{ sound }}" aria-label="Sound when finished" style="{{ soundTrack }}"><span style="width:24px;height:24px;border-radius:12px;background:#fff;display:block"></span></button>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;height:56px">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="color:#98A2B3"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
+      <span style="flex:1;font-size:15px">Power off after cool-down</span>
+      <button onClick="{{ toggleOff }}" aria-pressed="{{ off }}" aria-label="Power off after cool-down" style="{{ offTrack }}"><span style="width:24px;height:24px;border-radius:12px;background:#fff;display:block"></span></button>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:8px">
+    <button style="width:120px;height:56px;border:1px solid #2A3039;border-radius:18px;background:transparent;color:#EEF1F5;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Schedule</button>
+    <a href="Printing.dc.html" style="flex:1;height:56px;border-radius:18px;background:#FF5D57;color:#1A0807;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Start print</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sound: true, off: false }; }
+  renderVals() {
+    const track = (on) => 'width:52px;height:30px;border:0;border-radius:15px;padding:3px;display:flex;justify-content:' + (on ? 'flex-end' : 'flex-start') + ';background:' + (on ? '#34C77B' : '#2A3039');
+    const s = this.state;
+    return {
+      sound: s.sound, off: s.off, soundTrack: track(s.sound), offTrack: track(s.off),
+      toggleSound: () => this.setState({ sound: !s.sound }), toggleOff: () => this.setState({ off: !s.off })
+    };
+  }
+}
+</script>
+</body>
+</html>
