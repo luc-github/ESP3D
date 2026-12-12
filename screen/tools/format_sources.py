@@ -30,7 +30,7 @@ def format_sources():
     for base_dir in [src_dir, config_dir]:
         for root, dirs, files in os.walk(base_dir):
             for file in files:
-                if file.endswith(('.ts', '.js', '.css')):
+                if file.endswith(('.ts', '.tsx', '.mts', '.js', '.css')):
                     file_path = os.path.join(root, file)
                     file_paths.append(os.path.abspath(os.path.normpath(file_path)))
                     print(os.path.abspath(os.path.normpath(file_path)))

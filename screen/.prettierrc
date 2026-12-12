@@ -19,7 +19,7 @@
       }
     },
     {
-      "files": "*.ts",
+      "files": ["*.ts", "*.tsx", "*.mts"],
       "options": {
         "parser": "typescript"
       }

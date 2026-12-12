@@ -1,44 +1,32 @@
 {
   "name": "esp3d-screen",
   "version": "1.0.0",
-  "description": "ESP3D touch-screen UI (TS35 mobile design), webpack + TypeScript",
-  "main": "src/index.ts",
+  "description": "ESP3D touch-screen UI (TS35 mobile design), Vite + Preact + TypeScript",
+  "main": "src/index.tsx",
   "private": true,
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "typecheck": "tsc --noEmit",
-    "front": "webpack serve --config config/webpack.dev.js",
+    "front": "vite --config config/vite.config.mts",
     "start": "npm run front",
-    "pack": "webpack --config config/webpack.prod.js",
+    "pack": "vite build --config config/vite.config.mts",
     "convert-page": "node ./config/buildheader.js",
     "server": "nodemon config/server.js",
     "dev": "concurrently \"npm run server\" \"npm run front\"",
-    "build": "npm run pack && npm run convert-page"
+    "build": "npm run typecheck && npm run pack && npm run convert-page"
   },
   "author": "",
   "license": "ISC",
   "devDependencies": {
     "@gfx/zopfli": "^1.0.15",
     "chalk": "^4.1.2",
-    "clean-webpack-plugin": "^4.0.0",
-    "compression-webpack-plugin": "^11.1.0",
     "concurrently": "^9.1.0",
-    "css-loader": "^7.1.2",
     "express": "^4.21.2",
-    "html-inline-css-webpack-plugin": "^1.11.2",
-    "html-inline-script-webpack-plugin": "^3.2.1",
     "html-minifier-terser": "^7.2.0",
-    "html-minimizer-webpack-plugin": "^5.0.0",
-    "html-webpack-plugin": "^5.6.3",
-    "mini-css-extract-plugin": "^2.9.2",
     "nodemon": "^3.1.9",
-    "style-loader": "^4.0.0",
-    "terser-webpack-plugin": "^5.3.11",
-    "ts-loader": "^9.5.1",
     "typescript": "^5.7.2",
-    "webpack": "^5.97.1",
-    "webpack-cli": "^5.1.4",
-    "webpack-dev-server": "^5.2.0"
+    "vite": "^8.4.2",
+    "vite-plugin-singlefile": "^2.3.4"
   },
   "dependencies": {
     "preact": "^11.3.0"

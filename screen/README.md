@@ -1,8 +1,9 @@
 # ESP3D screen UI
 
 Touch-screen web UI for a phone, built from the TS35 mobile design in
-[`design/ts35-mobile`](design/ts35-mobile/DESIGN.md). Same toolchain as
-[`../embedded`](../embedded) (webpack, gzip, C header), in TypeScript with
+[`design/ts35-mobile`](design/ts35-mobile/DESIGN.md). Same layout and
+outputs as [`../embedded`](../embedded) (one gzipped page plus a C header), built
+with [Vite](https://vite.dev) instead of webpack, in TypeScript with
 [Preact](https://preactjs.com) (TSX components, hooks).
 
 **UI only for now.** Printer state is simulated in `src/core/printer.ts`
@@ -12,14 +13,18 @@ where the ESP3D transport plugs in later.
 
 ```sh
 npm install
-npm run front      # dev server on http://localhost:8088 (opens the browser)
+npm run front      # Vite dev server on http://localhost:8088 (opens the browser)
 npm run dev        # same + mock ESP3D backend on :8080 (config/server.js)
 npm run typecheck  # tsc --noEmit
-npm run build      # pack -> dist/index.html.gz -> dist/screen.h
+npm run pack       # vite build -> dist/index.html.gz (the only page file)
+npm run build      # typecheck + pack + dist/screen.h
 ```
 
-The production build is a single page with JS and CSS inlined, compressed with
-zopfli (standard gzip format): about 26 KB, of which Preact is roughly 5–7 KB.
+The production build (`config/vite.config.mts`) inlines JS and CSS into
+index.html (`vite-plugin-singlefile`), minifies the HTML and compresses it with
+zopfli (standard gzip format), leaving only `dist/index.html.gz`: about 26 KB,
+of which Preact is roughly 5–7 KB. JSX is compiled by Vite from tsconfig.json
+(`jsxImportSource: "preact"`), so the dev server does full reloads, not hot swaps.
 
 The build does not touch the firmware sources yet: `config/buildheader.js`
 writes `dist/screen.h` only (set `FIRMWARE_HEADER_PATH` there to copy it into
