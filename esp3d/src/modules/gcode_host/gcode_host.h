@@ -40,6 +40,7 @@
 #define ERROR_UNKNOW 11
 #define ERROR_FILE_NOT_FOUND 12
 #define ERROR_STREAM_ABORTED 13
+#define ERROR_ALARM 14
 
 #define HOST_NO_STREAM 100
 #define HOST_START_STREAM 101
@@ -111,6 +112,9 @@ class GcodeHost {
   bool isCommand();
   bool isAckNeeded();
   bool isAck(String& line);
+  bool isGrbl();
+  bool isGrblBusy(String& line);
+  bool isGrblAlarm(String& line);
 
  private:
   ESP3DScriptFIFO _scriptList;
@@ -132,6 +136,7 @@ class GcodeHost {
   String _response;
   ESP3DAuthenticationLevel _auth_type;
   uint64_t _startTimeOut;
+  uint64_t _lastStatusPoll = 0;
   bool _needRelease;
 };
 
