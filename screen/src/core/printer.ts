@@ -251,7 +251,9 @@ export class Printer {
     /** Subscribe to state changes. Returns an unsubscribe function. */
     subscribe(fn: () => void): () => void {
         this.listeners.add(fn);
-        return () => this.listeners.delete(fn);
+        return () => {
+            this.listeners.delete(fn);
+        };
     }
 
     private changed() {

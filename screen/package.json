@@ -5,7 +5,7 @@
   "main": "src/index.tsx",
   "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run --config config/vitest.config.mts",
     "typecheck": "tsc --noEmit",
     "front": "vite --config config/vite.config.mts",
     "start": "npm run front",
@@ -13,20 +13,26 @@
     "convert-page": "node ./config/buildheader.js",
     "server": "nodemon config/server.js",
     "dev": "concurrently \"npm run server\" \"npm run front\"",
-    "build": "npm run typecheck && npm run pack && npm run convert-page"
+    "build": "npm run typecheck && npm test && npm run pack && npm run convert-page",
+    "test:watch": "vitest --config config/vitest.config.mts",
+    "coverage": "vitest run --config config/vitest.config.mts --coverage"
   },
   "author": "",
   "license": "ISC",
   "devDependencies": {
     "@gfx/zopfli": "^1.0.15",
+    "@testing-library/preact": "^3.2.6",
+    "@vitest/coverage-v8": "^5.1.2",
     "chalk": "^4.1.2",
     "concurrently": "^9.1.0",
     "express": "^4.21.2",
+    "happy-dom": "^21.0.4",
     "html-minifier-terser": "^7.2.0",
     "nodemon": "^3.1.9",
     "typescript": "^5.7.2",
     "vite": "^8.4.2",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "preact": "^11.3.0"

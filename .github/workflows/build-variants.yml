@@ -100,6 +100,51 @@ jobs:
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" .docker-cache build || true
 
+  # Touch-screen web UI (screen/): type-check, unit and component tests, then
+  # the gzipped single page. Independent of the firmware variants.
+  screen:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: screen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: screen/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Type-check
+        run: npm run typecheck
+      - name: Test
+        run: npm run coverage
+      - name: Build page
+        run: npm run pack && npm run convert-page
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Screen UI"
+            if [ -f dist/index.html.gz ]; then
+              echo "\`dist/index.html.gz\`: $(stat -c %s dist/index.html.gz) bytes"
+            fi
+            if [ -f coverage/coverage-summary.json ]; then
+              node -e 'const t=require("./coverage/coverage-summary.json").total; console.log(`Coverage: lines ${t.lines.pct}%, branches ${t.branches.pct}%, functions ${t.functions.pct}%`)'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload page and coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-ui
+          path: |
+            screen/dist/index.html.gz
+            screen/dist/screen.h
+            screen/coverage/
+          retention-days: 14
+
   report:
     needs: build
     if: always() && needs.build.result != 'skipped'
