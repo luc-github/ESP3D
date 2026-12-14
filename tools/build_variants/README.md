@@ -98,6 +98,7 @@ Docker volumes keep the caches between runs:
 | `esp3d-variants-pio` | PlatformIO platforms and toolchains |
 | `esp3d-variants-arduino` | pinned arduino-cli and Arduino cores (installed on first use) |
 | `esp3d-variants-build` | build folders (incremental builds) |
+| `esp3d-variants-npm` | npm download cache (used only when the embedded page is rebuilt) |
 
 Results are copied to `build/docker/variants/` (logs, reports, generated
 configurations, firmwares). `docker volume rm esp3d-variants-build` forces
@@ -105,6 +106,12 @@ full rebuilds.
 
 ## Toolchains
 
+- **Node.js**: v24.23.0 / npm 12.2.3 (installed in the Docker image; on the
+  PATH for native builds). Only needed when the `embedded/`
+  (ESP3D-Embedded-WebPage) sources changed since the last generated
+  `esp3d/src/modules/http/embedded.h`: `tools/build_embedded.py` then runs
+  `npm ci` (if needed) and `npm run esp3d` in `embedded/`. Otherwise the
+  committed `embedded.h` and `favicon.h` are used as is.
 - **PlatformIO**: `pio` from the PATH or `~/.platformio/penv`. Platforms are
   pinned in `platformio.ini`.
 - **Arduino** (compatibility check only, one variant per chip family): the

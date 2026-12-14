@@ -18,7 +18,7 @@
         <li id="FWLink">Firmware</li>
         <li id="UiLink">Interface</li>
         <li id="hlpLink">Help</li>
-        <li id="espLink" class="hide">ESP3D</li>
+        <li id="espLink" class="hide">WebUI</li>
         <li class="menuspacer"></li>
         <li id="loginLink" class="hide">Login</li>
         <li id="verLink" disabled></li>
@@ -83,6 +83,10 @@
       <div id="firmwareHeader" class="panel-header">Firmware update</div>
       <div id="firmwareBody" class="panel-body no-footer">
         <div class="controlBar">
+          <select id="updateTarget" class="hide">
+            <option value="app">Firmware</option>
+            <option value="ui_resources">UI Resources</option>
+          </select>
           <input class="hide" type="file" value="" accept=".bin" id="filefw" />
           <button class="btn" id="uploapFW">Select File</button>
           <div class="label hide" id="prgupdatetext">0%</div>

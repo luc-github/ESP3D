@@ -1,5 +1,9 @@
 
 node_modules
 .vscode
-dist/*.map
-dist/*.tmp
+/dist/*
+!/dist/BUNDLE_SIZES.md
+/server/sd/
+/server/public/*.gz
+/server/public/www/*.gz
+config/.menu-last.json

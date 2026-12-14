@@ -4,6 +4,16 @@ import re
 Import("env")
 # access to global construction environment
 ROOT_DIR = env['PROJECT_DIR']
+# embedded fallback page: regenerate esp3d/src/modules/http/embedded.h and
+# favicon.h from the embedded/ submodule when its sources changed
+import sys
+sys.path.insert(0, join(ROOT_DIR, "tools"))
+import build_embedded
+try:
+    build_embedded.ensure_embedded_assets(ROOT_DIR)
+except Exception as exc:
+    print("Error: embedded page:", exc)
+    env.Exit(1)
 # configuration file
 configuration_file = join(ROOT_DIR, "esp3d", "configuration.h")
 # build variant (tools/build_variants): use the generated configuration

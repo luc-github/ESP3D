@@ -30,10 +30,13 @@ let wsMsg = "";
 let logOff = false;
 let pageId = "";
 let currentPath = "/";
-const version = "3.0.0.a6";
+const version = "3.0.0";
 let xmlhttpupload;
 let prgfiletext;
 let prgfile;
+let prgupdatetext;
+let prgupdate;
+let updateTarget;
 let uploadType = 0;
 let restartTime;
 let loginLink;
@@ -41,7 +44,18 @@ let loginModal;
 let loginUser = "";
 let loginMsg;
 let fspath = "/files";
+//set from [ESP800]: false when there is neither a flash FS nor an SD card
+let hasFileSystem = false;
 let hostpath = "/";
+
+//The file panel shows the real FS root "/" and uses absolute paths for
+//every operation. The host path (e.g. "/www" on grblHAL) is only where the
+//web resources live (index.html.gz, preferences.json, ...).
+//See docs/architecture/hostpath_files_api.md
+function isHostPath(p) {
+    const norm = (s) => (s || "/").replace(/\/+$/, "") || "/";
+    return norm(p) == norm(hostpath);
+}
 
 window.onload = function () {
     consolePanel = document.getElementById("consolePanel");
@@ -61,10 +75,13 @@ window.onload = function () {
     messageLimited = document.getElementById("MSGLimited");
     prgfiletext = document.getElementById("prgfiletext");
     prgfile = document.getElementById("prgfile");
+    prgupdatetext = document.getElementById("prgupdatetext");
+    prgupdate = document.getElementById("prgupdate");
+    updateTarget = document.getElementById("updateTarget");
     document.getElementById("cmdBtn").addEventListener("click", function () {
         let input = document.getElementById("customCmdTxt");
         if (input.value.trim().length == 0) return;
-        let url = new URL("http://" + window.location.host + "/command");
+        let url = new URL(window.location.origin + "/command");
         url.searchParams.append("cmd", input.value.trim());
         httpGet(url, processCmdJson);
         consoleContentUpdate(
@@ -121,10 +138,11 @@ window.onload = function () {
             let password = document
                 .getElementById("passwordInput")
                 .value.trim();
-            let url = new URL("http://" + window.location.host + "/login");
-            url.searchParams.append("USER", user);
-            url.searchParams.append("PASSWORD", password);
-            url.searchParams.append("SUBMIT", "yes");
+            let url = new URL(window.location.origin + "/login");
+            let formData = new FormData();
+            formData.append("USER", user);
+            formData.append("PASSWORD", password);
+            formData.append("SUBMIT", "yes");
             let xmlhttp = new XMLHttpRequest();
             xmlhttp.onreadystatechange = function () {
                 if (xmlhttp.readyState == 4) {
@@ -143,8 +161,8 @@ window.onload = function () {
                     }
                 }
             };
-            xmlhttp.open("GET", url, true);
-            xmlhttp.send();
+            xmlhttp.open("POST", url, true);
+            xmlhttp.send(formData);
             document.getElementById("passwordInput").value = "";
         });
 
@@ -164,12 +182,23 @@ window.onload = function () {
     });
     fwInput.addEventListener("change", function () {
         if (fwInput.value) {
-            if (!confirm("Confirm Firmware Update ?")) {
+            const isResources = updateTarget.value === "ui_resources";
+            if (
+                !confirm(
+                    isResources
+                        ? "Confirm UI Resources Update ?"
+                        : "Confirm Firmware Update ?"
+                )
+            ) {
                 console.log("abort");
                 fwInput.value = "";
                 return;
             }
-            uploadFirmware();
+            if (isResources) {
+                uploadResources();
+            } else {
+                uploadFirmware();
+            }
         }
     });
     filesInput.addEventListener("change", function () {
@@ -301,7 +330,9 @@ function processCmdJson(text) {
         json = JSON.parse(text);
         consoleContentUpdate(JSON.stringify(json, null, " ") + "\n");
     } catch (e) {
-        consoleContentUpdate(text + "\n");
+        if (!text.startsWith("ESP3D says: command forwarded")) {
+            consoleContentUpdate(text + "\n");
+        }
     }
 }
 
@@ -320,11 +351,14 @@ function processFWJson(text) {
         return;
     }
     json = json.data;
+    if (json.Authentication == "Enabled") {
+        loginLink.classList.remove("hide");
+    }
     if (json.FWVersion) {
         let verLink = document.getElementById("verLink");
         verLink.innerHTML = "v" + json.FWVersion;
         verLink.addEventListener("click", function () {
-            let url = new URL("http://" + window.location.host + "/config");
+            let url = new URL(window.location.origin + "/config");
             window.open(url, "_blank");
         });
     } else {
@@ -335,29 +369,40 @@ function processFWJson(text) {
         return;
     }
     document.getElementById("espLink").addEventListener("click", function () {
-        let url = new URL("http://" + window.location.host);
+        let url = new URL(window.location.origin);
         window.open(url);
     });
     consolePanel.classList.remove("hide");
-    if (
-        (json.FlashFileSystem && json.FlashFileSystem != "none") ||
-        (json.SDConnection && json.SDConnection != "none")
-    ) {
+    //file panel: flash FS when present (/files), otherwise the SD card
+    //(/sdfiles), otherwise no panel and no listing at all
+    const hasFlash = json.FlashFileSystem && json.FlashFileSystem != "none";
+    const hasSD = json.SDConnection && json.SDConnection != "none";
+    hasFileSystem = hasFlash || hasSD;
+    if (hasFileSystem) {
+        fspath = hasFlash ? "/files" : "/sdfiles";
+        document.getElementById("fileSystemHeader").innerHTML = hasFlash
+            ? "Flash"
+            : "SD card";
         fileSystem.classList.remove("hide");
-        if (json.FlashFileSystem && json.FlashFileSystem == "none") {
-            fspath = "/sdfiles";
-        }
+    } else {
+        fileSystem.classList.add("hide");
     }
 
     if (json.WebUpdate == "Enabled") firmware.classList.remove("hide");
-    if (typeof json.HostPath != "undefined") hostpath = json.HostPath;
-    console.log("HostPath: " + hostpath);
-    if (json.WiFiMode && json.WebSocketIP) {
-        if (isLimitedEnvironment(json.WiFiMode)) {
+    if (json.WebUpdateResources == "Enabled")
+        updateTarget.classList.remove("hide");
+    hostpath = json.HostPath;
+    // Firmware [ESP800] emits RadioMode; older WebUIs used WiFiMode.
+    const radioMode = json.RadioMode || json.WiFiMode;
+    if (radioMode && json.WebSocketIP) {
+        if (isLimitedEnvironment(radioMode)) {
+            // Default ports are not in window.location.port: only append an
+            // explicit one, whatever the scheme (http/https).
             let address =
-                "http://" +
+                window.location.protocol +
+                "//" +
                 json.WebSocketIP +
-                (window.location.port == 80 ? "" : ":" + window.location.port);
+                (window.location.port ? ":" + window.location.port : "");
             InfoMSGLimited(
                 "It seems you are in limited environment,<br> please open a browser using<BR>" +
                     address +
@@ -366,8 +411,45 @@ function processFWJson(text) {
         }
     }
     if (json.Hostname) document.title = json.Hostname;
-    startSocket(json.WebSocketIP, json.WebSocketPort, json.WebCommunication);
-    SendFileCommand("list", "all");
+    // Asynchronous: same host/port as this page (/ws on HTTP server). Synchronous:
+    // legacy ws://WebSocketIP:WebSocketPort (ESP800 fields required).
+    if (json.WebCommunication == "Asynchronous") {
+        startSocket(null, null, json.WebCommunication);
+    } else if (json.WebSocketIP && json.WebSocketPort) {
+        startSocket(
+            json.WebSocketIP,
+            json.WebSocketPort,
+            json.WebCommunication
+        );
+    } else {
+        console.warn(
+            "WebSocket: missing WebSocketIP/WebSocketPort for synchronous mode (or WS unavailable)."
+        );
+    }
+    if (hasFileSystem) SendFileCommand("list", "all");
+}
+
+/** Hide WebUI and stop reconnects. Idempotent via logOff. */
+function finalizeServerDisconnect(infoHtml) {
+    if (logOff) return;
+    logOff = true;
+    websocketStarted = false;
+    try {
+        if (typeof wsSource !== "undefined" && wsSource) {
+            wsSource.close();
+        }
+    } catch (err) {}
+    InfoMSG(infoHtml);
+    document.title = document.title + "(disconnected)";
+    consolePanel.classList.add("hide");
+    firmware.classList.add("hide");
+    fileSystem.classList.add("hide");
+    document.getElementById("verLink").classList.add("disabled");
+    loginModal.classList.add("hide");
+    loginUser = "";
+    document.getElementById("loginInput").value = "";
+    document.getElementById("passwordInput").value = "";
+    document.cookie = "";
 }
 
 function startSocket(ip, port, sync) {
@@ -375,26 +457,49 @@ function startSocket(ip, port, sync) {
         wsSource.close();
     }
 
-    wsSource = new WebSocket(
-        "ws://" + ip + ":" + port + (sync == "Asynchronous" ? "/ws" : ""),
-        ["webui-v3"]
-    );
+    let wsUrl;
+    if (sync == "Asynchronous") {
+        const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+        wsUrl = scheme + "//" + window.location.host + "/ws";
+    } else {
+        if (!ip || !port) {
+            console.warn(
+                "WebSocket synchronous mode requires WebSocketIP and WebSocketPort."
+            );
+            return;
+        }
+        // Synchronous: dedicated firmware port; wss is mandatory when the
+        // page is served over https (ws would be blocked as mixed content).
+        const scheme =
+            window.location.protocol === "https:" ? "wss://" : "ws://";
+        wsUrl = scheme + ip + ":" + port;
+    }
+
+    wsSource = new WebSocket(wsUrl, ["webui-v3"]);
     wsSource.binaryType = "arraybuffer";
     wsSource.onopen = function (e) {
         websocketStarted = true;
     };
     wsSource.onclose = function (e) {
         websocketStarted = false;
-        //seems sometimes it disconnect so wait 3s and reconnect
-        //if it is not a log off
-        if (!logOff)
-            setTimeout(() => {
-                startSocket(ip, port, sync);
-            }, 3000);
+        if (logOff) return;
+        // Power loss / cable / reset: browser usually reports unclean close — same UX as heartbeat loss.
+        if (!e.wasClean) {
+            finalizeServerDisconnect(
+                "<br/><br/>Disconnected: connection lost.<br/><small>WebSocket closed unexpectedly.</small>"
+            );
+            return;
+        }
+        // Clean close (e.g. rare server-side goodbye): retry like legacy behavior
+        setTimeout(() => {
+            startSocket(ip, port, sync);
+        }, 3000);
     };
     wsSource.onerror = function (e) {
-        ErrorMSG("Error: websocket error!<br/>");
         console.log("Error: websocket error!");
+        finalizeServerDisconnect(
+            "<br/><br/>Disconnected: connection lost.<br/><small>WebSocket error.</small>"
+        );
     };
     wsSource.onmessage = function (e) {
         let msg = "";
@@ -405,9 +510,7 @@ function startSocket(ip, port, sync) {
                 msg += String.fromCharCode(bytes[i]);
                 if (bytes[i] == 10 || bytes[i] == 13) {
                     wsMsg += msg;
-                    if (!wsMsg.startsWith("ESP3D says: command forwarded")) {
-                        consoleContentUpdate(wsMsg);
-                    }
+                    consoleContentUpdate(wsMsg);
                     wsMsg = "";
                     msg = "";
                 }
@@ -489,7 +592,7 @@ function InfoMSG(msg) {
 }
 
 function getFWData() {
-    let url = new URL("http://" + window.location.host + "/command");
+    let url = new URL(window.location.origin + "/command");
     url.searchParams.append(
         "cmd",
         "[ESP800]json=YES version=" + version + " time=" + getPCTime()
@@ -498,52 +601,57 @@ function getFWData() {
 }
 
 function SendFileCommand(action, filename) {
-    let url = new URL("http://" + window.location.host + fspath);
+    //no flash FS and no SD card: there is nothing to list
+    if (!hasFileSystem) return;
+    let url = new URL(window.location.origin + fspath);
     url.searchParams.append("action", action);
     url.searchParams.append("filename", filename);
     url.searchParams.append("path", currentPath);
     httpGet(url, dispatchFileStatus);
 }
 
+//Icons (feather style, 24x24, stroke only), kept small: the SVG is inserted
+//with innerHTML so it needs no xmlns, and lines/polylines are written as
+//path segments. d is the path data, stroke the stroke color
+function svgIcon(d, stroke = "currentColor") {
+    return (
+        "<svg width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='" +
+        stroke +
+        "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='" +
+        d +
+        "'/></svg>"
+    );
+}
+//"+" sign drawn inside the file and directory icons
+const plusSign = "M12 11v6M9 14h6";
+
 function trashIcon() {
-    return "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='red' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' class='feather feather-trash-2'><polyline points='3 6 5 6 21 6'></polyline><path d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'></path><line x1='10' y1='11' x2='10' y2='17'></line><line x1='14' y1='11' x2='14' y2='17'></line></svg>";
+    return svgIcon(
+        "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6",
+        "red"
+    );
 }
 
 function backIcon() {
-    return "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' ><polyline points='10 9 15 4 20 9'></polyline><path d='M4 20h7a4 4 0 0 0 4-4V4'></path></svg>";
+    return svgIcon("M10 9l5-5 5 5M4 20h7a4 4 0 0 0 4-4V4");
 }
 
 function fileIcon(plus = false) {
-    return (
-        "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='" +
-        (plus ? "white" : "currentColor") +
-        "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z'></path><polyline points='13 2 13 9 20 9'></polyline>" +
-        (plus
-            ? "<line x1='12' y1='11' x2='12' y2='17'></line><line x1='9' y1='14' x2='15' y2='14'></line>"
-            : "") +
-        "</svg>"
+    return svgIcon(
+        "M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM13 2v7h7" +
+            (plus ? plusSign : ""),
+        plus ? "white" : "currentColor"
     );
 }
 function dirIcon(plus = false) {
-    return (
-        "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='" +
-        (plus ? "white" : "currentColor") +
-        "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'></path>" +
-        (plus
-            ? "<line x1='12' y1='11' x2='12' y2='17'></line><line x1='9' y1='14' x2='15' y2='14'></line>"
-            : "") +
-        "</svg>"
+    return svgIcon(
+        "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" +
+            (plus ? plusSign : ""),
+        plus ? "white" : "currentColor"
     );
 }
 function dispatchFileStatus(jsonresponse) {
     let json;
-    let currentpath = currentPath;
-    if (!currentpath.endsWith("/")) currentpath += "/";
-    currentpath += hostpath;
-    if (!currentpath.endsWith("/")) currentpath += "/";
-    let currentpath2 = currentpath.replaceAll("//", "/");
-    currentpath = currentpath2;
-    console.log("currentpath: " + currentpath);
     let eventslisteners = [];
     let showESP3Dbutton = false;
     try {
@@ -616,9 +724,12 @@ function dispatchFileStatus(jsonresponse) {
         for (let i1 = 0; i1 < json.files.length; i1++) {
             if (String(json.files[i1].size) != "-1") {
                 if (
-                    currentPath == "/" &&
+                    //the WebUI package lives in the host path
+                    isHostPath(currentPath) &&
                     (json.files[i1].name == "index.html.gz" ||
-                        json.files[i1].name == "index.html")
+                        json.files[i1].name == "index.html" ||
+                        (window.location.protocol === "https:" &&
+                            json.files[i1].name == "index.html.br"))
                 ) {
                     showESP3Dbutton = true;
                 }
@@ -668,14 +779,17 @@ function dispatchFileStatus(jsonresponse) {
                         .getElementById(eventslisteners[i].id)
                         .addEventListener("click", function () {
                             let url = new URL(
-                                "http://" +
-                                    window.location.host +
-                                    currentpath +
-                                    eventslisteners[i].target
+                                window.location.origin +
+                                    //static URLs of SD files start with /sd
+                                    (fspath == "/sdfiles" ? "/sd" : "") +
+                                    (
+                                        currentPath +
+                                        "/" +
+                                        eventslisteners[i].target
+                                    ).replace("//", "/")
                             );
                             window.open(url, "_blank");
                         });
-
                     break;
                 case "filedel":
                     document
@@ -775,14 +889,10 @@ function uploadFiles() {
     prgfile.classList.remove("hide");
     prgfile.value = 0;
     prgfiletext.innerHTML = "Uploading ...0%";
+    //upload uses absolute FS paths (firmware convention)
     formData.append("path", currentPath);
     let currentpath = currentPath;
     if (!currentpath.endsWith("/")) currentpath += "/";
-    currentpath += hostpath;
-    if (!currentpath.endsWith("/")) currentpath += "/";
-    let currentpath2 = currentpath.replaceAll("//", "/");
-    currentpath = currentpath2;
-    console.log(currentpath);
     for (let i3 = 0; i3 < files.length; i3++) {
         let file = files[i3];
         let arg = currentpath + file.name + "S";
@@ -816,11 +926,54 @@ function uploadFiles() {
         filesInput.value = "";
         if (xmlhttpupload.status === 200) {
             dispatchFileStatus(xmlhttpupload.responseText);
-        } else if (xmlhttp.status == 401) {
+        } else if (xmlhttpupload.status == 401) {
             handle401();
         } else uploadError("Error", xmlhttpupload.status);
     };
 
+    xmlhttpupload.send(formData);
+}
+
+function uploadResources() {
+    let files = fwInput.files;
+    if (files.length == 0) return;
+    let formData = new FormData();
+    uploadType = 2;
+    firmwareButton.classList.add("hide");
+    prgupdatetext.classList.remove("hide");
+    prgupdate.classList.remove("hide");
+    prgupdate.value = 0;
+    prgupdatetext.innerHTML = "Uploading ...0%";
+    let file = files[0];
+    formData.append("path", "/");
+    formData.append("/" + file.name + "S", file.size);
+    formData.append("myfiles", file, "/" + file.name);
+    xmlhttpupload = new XMLHttpRequest();
+    xmlhttpupload.open("POST", "/updatefw?partition=ui_resources", true);
+    xmlhttpupload.upload.addEventListener("progress", updateProgress, false);
+    function updateProgress(oEvent) {
+        if (oEvent.lengthComputable) {
+            let percentComplete = (oEvent.loaded / oEvent.total) * 100;
+            prgupdate.value = percentComplete;
+            prgupdatetext.innerHTML =
+                "Uploading ..." + percentComplete.toFixed(0) + "%";
+        } else {
+            console.log("oops");
+        }
+    }
+    xmlhttpupload.onloadend = function () {
+        firmwareButton.classList.remove("hide");
+        prgupdate.classList.add("hide");
+        fwInput.value = "";
+        if (xmlhttpupload.status === 200) {
+            prgupdatetext.innerHTML =
+                "Update successful - Please restart device";
+        } else if (xmlhttpupload.status == 401) {
+            handle401();
+        } else {
+            uploadError("Error", xmlhttpupload.status);
+        }
+    };
     xmlhttpupload.send(formData);
 }
 
@@ -879,7 +1032,7 @@ function uploadFirmware() {
                 InfoMSG("<br/>Restarting... please wait " + restartTime + "s");
                 if (restartTime == 0) location.reload();
             }, 1000);
-        } else if (xmlhttp.status == 401) {
+        } else if (xmlhttpupload.status == 401) {
             handle401();
         } else uploadError("Error", xmlhttpupload.status);
     };

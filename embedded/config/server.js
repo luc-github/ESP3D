@@ -2,10 +2,22 @@ const express = require("express");
 const chalk = require("chalk");
 let path = require("path");
 const fs = require("fs");
-const port = 8080;
+const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 /*
  * Web Server for development
  * Web Socket server for development
+ *
+ * Secure test mode (`npm run dev secure`): Caddy terminates TLS in front of
+ * this mock (config/Caddyfile), like the webui dev flow:
+ *   https://localhost:8443 -> webpack dev server 8088 (dev bundle)
+ *   https://localhost:8445 -> this mock 8080 (packaged page + /ws upgrade)
+ *   wss://localhost:8444   -> this mock's WebSocket 81
+ * The launcher sets WS_PUBLIC_PORT=8444 so [ESP800] reports the secure port.
+ * No native TLS here on purpose: a self-signed certificate cannot be accepted
+ * for a WebSocket connection (the wss handshake has no browser error UI), so
+ * the test server would create failures to manage instead of running tests -
+ * Caddy's local CA is installed in the OS trust store and avoids the issue.
+ * WEBCOMM=Asynchronous switches the reported [ESP800] WebCommunication.
  */
 const wscolor = chalk.cyan;
 const expresscolor = chalk.green;
@@ -17,18 +29,140 @@ const fileUpload = require("express-fileupload");
 let serverpath = path.normalize(__dirname + "/../server/public/");
 let sdpath = path.normalize(__dirname + "/../server/sd/");
 
-let WebSocketServer = require("ws").Server,
-    wss = new WebSocketServer({
+//Optional host path, like the firmware HostPath (e.g. "/www" on grblHAL):
+//only the web resources (default document, ...) live there; the /files
+//API uses absolute FS paths from the real root. Set it as first CLI
+//argument (npm run server -- /www) or with the HOSTPATH env var
+//(default "/"); fixtures must then live under server/public/www/.
+//See docs/architecture/hostpath_files_api.md
+let hostPathValue = process.argv[2] || process.env.HOSTPATH || "/";
+//Git Bash mangles leading-/ arguments into Windows paths - reject with a
+//hint rather than rooting the FS at a nonsense location
+if (/^[A-Za-z]:[\\/]/.test(hostPathValue)) {
+    console.log(
+        `[server] Invalid hostPath "${hostPathValue}" - in Git Bash use //www instead of /www, or use PowerShell`
+    );
+    process.exit(1);
+}
+if (!hostPathValue.startsWith("/")) hostPathValue = "/" + hostPathValue;
+const hostPath = hostPathValue.replace(/\/+$/, "") || "/";
+//the /files API shows the real FS root
+const filesRoot = serverpath;
+//File systems (dev.js noflash / nosd flags):
+//NOFLASH=1 -> no flash FS: [ESP800] FlashFileSystem "none", /files -> 400
+//            and the SD card is the root of the virtual FS (static URLs and
+//            default document served from server/sd)
+//SDCONN    -> [ESP800] SDConnection ("direct" by default); /sdfiles -> 400
+//            when "none"
+const noFlash = process.env.NOFLASH === "1";
+const sdConnection = process.env.SDCONN || "direct";
+const rootFS = noFlash ? sdpath : serverpath;
+//the mock FS folders are not tracked by git: create them (and the host
+//path directory) on a fresh checkout instead of failing on the first list
+[serverpath, sdpath, path.join(rootFS, "." + hostPath)].forEach((d) => {
+    if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+});
+
+//Authentication simulation (dev.js `auth` flag / AUTH=1 env var): same
+//convention as the main mock - admin/admin, DISCONNECT=YES to log out
+const enableAuthentication = process.env.AUTH === "1";
+let logindone = false;
+const checkAuthentication = (req, res) => {
+    if (enableAuthentication && !logindone) {
+        res.status(401).send("Authentication required");
+        return false;
+    }
+    return true;
+};
+
+let WebSocketServer = require("ws").Server;
+// All WebSocket endpoints share one connection handler and one broadcast
+// list:
+//  - standalone ws on 81 (wss://localhost:8444 via Caddy in secure mode)
+//  - /ws upgrade on the HTTP page port, like the firmware
+//    ("Asynchronous" mode connects to window.location.host + /ws)
+const wsServers = [];
+function registerWsServer(server, label) {
+    wsServers.push(server);
+    server.on("connection", onWsConnection);
+    server.on("error", (error) => {
+        console.log(wscolor(`[ws] Error (${label}):`), error);
+    });
+}
+function forEachWsClient(callback) {
+    wsServers.forEach((server) => server.clients.forEach(callback));
+}
+registerWsServer(
+    new WebSocketServer({
         port: 81,
         handleProtocols: function (protocol) {
             console.log("protocol received from client " + protocol);
             return "webui-v3";
-            return null;
         },
-    });
+    }),
+    "81"
+);
 app.use(fileUpload({ preserveExtension: true, debug: false }));
-app.listen(port, () =>
-    console.log(expresscolor(`[express] Listening on port ${port}!`))
+
+// Like the firmware: serve the packaged page from the "flash" dir, looking
+// at the FS root first, then under the host path. Brotli is only used when
+// the browser advertises it in Accept-Encoding - which browsers only do
+// over HTTPS, matching the firmware behavior
+app.use("/", (req, res, next) => {
+    if (req.method !== "GET" || /\.(gz|br)$/.test(req.path)) return next();
+    const relPath = !req.path || req.path === "/" ? "index.html" : req.path;
+    const acceptsBr = /\bbr\b/.test(req.headers["accept-encoding"] || "");
+    const candidates = [path.join(rootFS, relPath)];
+    if (hostPath != "/")
+        candidates.push(path.join(rootFS, "." + hostPath, relPath));
+    //nothing stored (e.g. no flash FS and no SD card): the firmware serves
+    //its built-in embedded page - use the packaged dist build
+    if (relPath == "index.html")
+        candidates.push(
+            path.join(
+                __dirname,
+                "..",
+                "dist",
+                process.env.EMBEDDED_TARGET || "esp3d",
+                relPath
+            )
+        );
+    for (const base of candidates) {
+        for (const [ext, encoding] of acceptsBr
+            ? [
+                  [".br", "br"],
+                  [".gz", "gzip"],
+              ]
+            : [[".gz", "gzip"]]) {
+            const file = base + ext;
+            if (fs.existsSync(file) && fs.statSync(file).isFile()) {
+                res.setHeader("Content-Type", "text/html");
+                res.setHeader("Content-Encoding", encoding);
+                res.setHeader("Vary", "Accept-Encoding");
+                console.log(
+                    `[server] ${relPath} -> ${path.basename(file)} (Accept-Encoding: ${req.headers["accept-encoding"] || "none"})`
+                );
+                return res.sendFile(path.resolve(file));
+            }
+        }
+    }
+    next();
+});
+app.use("/sd", express.static(sdpath));
+app.use("/", express.static(rootFS));
+
+const httpServer = app.listen(port, () =>
+    console.log(
+        expresscolor(
+            `[express] Listening on port ${port}!` +
+                (hostPath == "/" ? "" : ` (HostPath: ${hostPath})`) +
+                (enableAuthentication ? " (auth: admin/admin)" : "")
+        )
+    )
+);
+registerWsServer(
+    new WebSocketServer({ server: httpServer, path: "/ws" }),
+    "http/ws"
 );
 
 //app.use(express.urlencoded({ extended: false }));
@@ -38,7 +172,7 @@ function SendBinary(text) {
     for (let i = 0; i < array.length; ++i) {
         array[i] = text.charCodeAt(i);
     }
-    wss.clients.forEach(function each(client) {
+    forEachWsClient(function each(client) {
         if (client.readyState === WebSocket.OPEN) {
             client.send(array);
         }
@@ -46,11 +180,24 @@ function SendBinary(text) {
 }
 
 app.post("/login", function (req, res) {
+    if (req.body.DISCONNECT == "YES") {
+        logindone = false;
+        res.status(401);
+    } else if (
+        !enableAuthentication ||
+        (req.body.USER == "admin" && req.body.PASSWORD == "admin")
+    ) {
+        logindone = true;
+    } else {
+        logindone = false;
+        res.status(401);
+    }
     res.send("");
     return;
 });
 
 app.get("/config", function (req, res) {
+    if (!checkAuthentication(req, res)) return;
     res.send(
         "chip id: 56398\nCPU Freq: 240 Mhz<br/>" +
             "CPU Temp: 58.3 C<br/>" +
@@ -90,6 +237,7 @@ app.get("/config", function (req, res) {
 });
 
 app.get("/command", function (req, res) {
+    if (!checkAuthentication(req, res)) return;
     console.log(commandcolor(`[server]/command params: ${req.query.cmd}`));
     let url = req.query.cmd;
     if (url.startsWith("[ESP800]json")) {
@@ -99,16 +247,16 @@ app.get("/command", function (req, res) {
             data: {
                 FWVersion: "3.0.0.a28",
                 FWTarget: 40,
-                SDConnection: "none",
-                Authentication: "Disabled",
-                WebCommunication: "Synchronous",
+                SDConnection: sdConnection,
+                Authentication: enableAuthentication ? "Enabled" : "Disabled",
+                WebCommunication: process.env.WEBCOMM || "Synchronous",
                 WebSocketIP: "localhost",
-                WebSocketPort: "81",
+                WebSocketPort: process.env.WS_PUBLIC_PORT || "81",
                 Hostname: "esp3d",
                 WiFiMode: "STA",
                 WebUpdate: "Enabled",
-                FlashFileSystem: "LittleFs",
-                HostPath: "/",
+                FlashFileSystem: noFlash ? "none" : "LittleFs",
+                HostPath: hostPath,
                 Time: "none",
                 Cam_ID: "4",
                 Cam_name: "ESP32 Cam",
@@ -332,7 +480,7 @@ app.get("/command", function (req, res) {
                 },
                 {
                     F: "service/ftp",
-                    P: "1208",
+                    P: "1021",
                     T: "B",
                     V: "1",
                     H: "enable",
@@ -340,7 +488,7 @@ app.get("/command", function (req, res) {
                 },
                 {
                     F: "service/ftp",
-                    P: "1196",
+                    P: "1009",
                     T: "I",
                     V: "21",
                     H: "control port",
@@ -349,7 +497,7 @@ app.get("/command", function (req, res) {
                 },
                 {
                     F: "service/ftp",
-                    P: "1200",
+                    P: "1013",
                     T: "I",
                     V: "20",
                     H: "active port",
@@ -358,7 +506,7 @@ app.get("/command", function (req, res) {
                 },
                 {
                     F: "service/ftp",
-                    P: "1204",
+                    P: "1017",
                     T: "I",
                     V: "55600",
                     H: "passive port",
@@ -367,7 +515,7 @@ app.get("/command", function (req, res) {
                 },
                 {
                     F: "service/notification",
-                    P: "1191",
+                    P: "1004",
                     T: "B",
                     V: "1",
                     H: "auto notif",
@@ -397,7 +545,7 @@ app.get("/command", function (req, res) {
                 },
                 {
                     F: "service/notification",
-                    P: "583",
+                    P: "396",
                     T: "S",
                     V: "********",
                     S: "63",
@@ -406,7 +554,7 @@ app.get("/command", function (req, res) {
                 },
                 {
                     F: "service/notification",
-                    P: "1042",
+                    P: "855",
                     T: "S",
                     V: " ",
                     S: "127",
@@ -415,7 +563,7 @@ app.get("/command", function (req, res) {
                 },
                 {
                     F: "system/system",
-                    P: "648",
+                    P: "461",
                     T: "B",
                     V: "40",
                     H: "targetfw",
@@ -445,6 +593,7 @@ app.get("/command", function (req, res) {
                         { 250000: "250000" },
                         { 500000: "500000" },
                         { 921600: "921600" },
+                        { 1000000: "1000000" },
                     ],
                 },
                 {
@@ -563,10 +712,13 @@ function deleteFolderRecursive(path) {
 }
 
 app.all("/updatefw", function (req, res) {
+    if (!checkAuthentication(req, res)) return;
     res.send("ok");
 });
 
 app.all("/sdfiles", function (req, res) {
+    if (!checkAuthentication(req, res)) return;
+    if (sdConnection == "none") return res.status(400).send("No SD card");
     let mypath = req.query.path;
     let url = req.originalUrl;
     let filepath = path.normalize(sdpath + mypath + "/" + req.query.filename);
@@ -616,15 +768,18 @@ app.all("/sdfiles", function (req, res) {
 });
 
 app.all("/files", function (req, res) {
+    if (!checkAuthentication(req, res)) return;
+    //like the firmware: no flash FS -> the /files handler is not available
+    if (noFlash) return res.status(400).send("No flash filesystem");
     let mypath = req.query.path;
     let url = req.originalUrl;
+    //every operation uses absolute FS paths - docs/architecture/hostpath_files_api.md
     let filepath = path.normalize(
-        serverpath + mypath + "/" + req.query.filename
+        filesRoot + (mypath || "/") + "/" + req.query.filename
     );
     if (url.indexOf("action=deletedir") != -1) {
         console.log("[server]delete directory " + filepath);
         deleteFolderRecursive(filepath);
-        fs.readdirSync(mypath);
     } else if (url.indexOf("action=delete") != -1) {
         fs.unlinkSync(filepath);
         console.log("[server]delete file " + filepath);
@@ -642,36 +797,43 @@ app.all("/files", function (req, res) {
         }
     }
     console.log("[server]path is " + mypath);
+    const listPath = mypath;
     if (!req.files || Object.keys(req.files).length === 0) {
-        return res.send(filesList(mypath, serverpath));
+        return res.send(filesList(listPath, filesRoot));
     }
     let myFile = req.files.myfiles;
+    //the multipart filename is the absolute FS path - use it as-is,
+    //fall back to the upload directory otherwise
+    const toAbsolute = (name) =>
+        name && name.startsWith("/")
+            ? path.normalize(serverpath + name)
+            : path.normalize(filesRoot + listPath + name);
     if (typeof myFile.length == "undefined") {
-        let fullpath = path.normalize(serverpath + mypath + myFile.name);
+        let fullpath = toAbsolute(myFile.name);
         console.log("[server]one file:" + fullpath);
         myFile.mv(fullpath, function (err) {
             if (err) return res.status(500).send(err);
-            res.send(filesList(mypath, serverpath));
+            res.send(filesList(listPath, filesRoot));
         });
         return;
     } else {
         console.log(myFile.length + " files");
         for (let i = 0; i < myFile.length; i++) {
-            let fullpath = path.normalize(serverpath + mypath + myFile[i].name);
+            let fullpath = toAbsolute(myFile[i].name);
             console.log(fullpath);
             myFile[i].mv(fullpath).then(() => {
                 if (i == myFile.length - 1)
-                    res.send(filesList(mypath, serverpath));
+                    res.send(filesList(listPath, filesRoot));
             });
         }
     }
 });
 
-wss.on("connection", (socket, request) => {
+function onWsConnection(socket, request) {
     console.log(wscolor("[ws] New connection"));
     console.log(wscolor(`[ws] currentID:${currentID}`));
     socket.send(`currentID:${currentID}`);
-    wss.clients.forEach(function each(client) {
+    forEachWsClient(function each(client) {
         if (client.readyState === WebSocket.OPEN) {
             client.send(`activeID:${currentID}`);
         }
@@ -680,7 +842,4 @@ wss.on("connection", (socket, request) => {
     socket.on("message", (message) => {
         console.log(wscolor("[ws] received: %s", message));
     });
-});
-wss.on("error", (error) => {
-    console.log(wscolor("[ws] Error: %s", error));
-});
+}

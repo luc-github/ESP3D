@@ -1,94 +1,95 @@
-let path = require("path");
+/*
+ * Post-build assets for the embedded page (config/targets.js):
+ *
+ *   node config/buildassets.js [--target <id>] [--out <dir>] [--copy-to <dir>]
+ *
+ * Writes favicon.ico.gz next to the built page (dist/<target>/ by default,
+ * or --out <dir>). With --copy-to <dir> (or EMBEDDED_COPY_TO), also copies
+ * index.html.gz and favicon.ico.gz into that directory (e.g. a firmware
+ * staging folder). Nothing outside this repository is touched by default.
+ */
 const fs = require("fs");
-const { createReadStream, createWriteStream } = require("fs");
-const { createGzip } = require("zlib");
-const chalk = require("chalk");
+const path = require("path");
+const zlib = require("zlib");
+const { targets, defaultTarget } = require("./targets.js");
 
-let distPath = path.normalize(__dirname + "/../dist/");
-let srcPath = path.normalize(__dirname + "/../assets/");
-let headerPath = path.normalize(
-    __dirname + "/../../esp3d/src/modules/http/favicon.h"
-);
+const root = path.join(__dirname, "..");
 
-const convertToC = (filepath) => {
-    console.log(chalk.yellow("Converting bin to text file"));
-    //Cleaning files
-    if (fs.existsSync(distPath + "out.tmp")) fs.rmSync(distPath + "out.tmp");
-    if (fs.existsSync(distPath + "favicon.h"))
-        fs.rmSync(distPath + "favicon.h");
+function gzipFavicon(outDir) {
+    const favicon = path.join(root, "assets", "favicon.ico");
+    const dest = path.join(outDir, "favicon.ico.gz");
+    fs.mkdirSync(outDir, { recursive: true });
+    const gz = zlib.gzipSync(fs.readFileSync(favicon), { level: 9 });
+    gz[9] = 0xff;
+    fs.writeFileSync(dest, gz);
+    return dest;
+}
 
-    const data = new Uint8Array(fs.readFileSync(filepath, { flag: "r" }));
-    console.log("data size is ", data.length);
-    let out = "#define favicon_size  " + data.length + "\n";
-    out += "const unsigned char favicon[" + data.length + "] PROGMEM = {\n   ";
-    let nb = 0;
-    data.forEach((byte, index) => {
-        out +=
-            " 0x" +
-            (byte.toString(16).length == 1 ? "0" : "") +
-            byte.toString(16);
-        if (index < data.length - 1) out += ",";
-        if (nb == 15) {
-            out += "\n   ";
-            nb = 0;
-        } else {
-            nb++;
+function stageAssets({ targetId, outDir, copyTo }) {
+    const pageGz = path.join(outDir, "index.html.gz");
+    if (!fs.existsSync(pageGz)) {
+        throw new Error(
+            `Missing ${pageGz} - run "node config/pack.js ${targetId}" first`
+        );
+    }
+    const faviconGz = gzipFavicon(outDir);
+    console.log(`favicon.ico.gz -> ${path.relative(root, faviconGz)}`);
+    if (copyTo) {
+        const destDir = path.resolve(root, copyTo);
+        fs.mkdirSync(destDir, { recursive: true });
+        for (const file of [pageGz, faviconGz]) {
+            const dest = path.join(destDir, path.basename(file));
+            fs.copyFileSync(file, dest);
+            console.log(`copied ${path.basename(file)} -> ${dest}`);
         }
-    });
-
-    out += "\n};\n";
-    fs.writeFileSync(distPath + "out.tmp", out);
-
-    //Check conversion
-    if (fs.existsSync(distPath + "out.tmp")) {
-        console.log(chalk.green("[ok]"));
-    } else {
-        console.log(chalk.red("[error]Conversion failed"));
-        return;
     }
+}
 
-    //Format header file
-    console.log(chalk.yellow("Building header"));
-    fs.writeFileSync(
-        distPath + "favicon.h",
-        fs.readFileSync(srcPath + "header.txt")
-    );
-    let bin2cfile = fs.readFileSync(distPath + "out.tmp").toString();
-    fs.appendFileSync(distPath + "favicon.h", bin2cfile);
-    fs.appendFileSync(
-        distPath + "favicon.h",
-        fs.readFileSync(srcPath + "footer.txt")
-    );
-
-    //Check format result
-    if (fs.existsSync(distPath + "favicon.h")) {
-        console.log(chalk.green("[ok]"));
-    } else {
-        console.log(chalk.red("[error]Conversion failed"));
-        return;
+function runCli(argv) {
+    let targetId = process.env.EMBEDDED_TARGET || defaultTarget;
+    let out = null;
+    let copyTo = process.env.EMBEDDED_COPY_TO || null;
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        if (arg === "--target" || arg === "--out" || arg === "--copy-to") {
+            const value = argv[++i];
+            if (!value) {
+                console.error(`Missing value for ${arg}`);
+                process.exit(1);
+            }
+            if (arg === "--target") targetId = value;
+            else if (arg === "--out") out = value;
+            else copyTo = value;
+        } else if (arg.startsWith("--target=")) {
+            targetId = arg.slice("--target=".length);
+        } else if (arg.startsWith("--out=")) {
+            out = arg.slice("--out=".length);
+        } else if (arg.startsWith("--copy-to=")) {
+            copyTo = arg.slice("--copy-to=".length);
+        } else {
+            console.error(`Unknown argument: ${arg}`);
+            process.exit(1);
+        }
     }
-
-    //Move file to src
-    console.log(chalk.yellow("Overwriting header in sources"));
-    fs.writeFileSync(headerPath, fs.readFileSync(distPath + "favicon.h"));
-    if (fs.existsSync(headerPath)) {
-        console.log(chalk.green("[ok]"));
-    } else {
-        console.log(chalk.red("[error]Overwriting failed"));
-        return;
+    if (!targets[targetId]) {
+        console.error(
+            `Unknown target "${targetId}" - expected: ${Object.keys(targets).join(", ")}`
+        );
+        process.exit(1);
     }
-};
+    const outDir = out
+        ? path.resolve(root, out)
+        : path.join(root, "dist", targetId);
+    try {
+        stageAssets({ targetId, outDir, copyTo });
+    } catch (e) {
+        console.error(e.message);
+        process.exit(1);
+    }
+}
 
-// Create a gzip function for reusable purpose
-const compressFile = (filePath, targetPath) => {
-    const stream = createReadStream(filePath);
-    stream
-        .pipe(createGzip(targetPath))
-        .pipe(createWriteStream(targetPath))
-        .on("finish", () => {
-            console.log(`Successfully compressed  at ${targetPath}`);
-            convertToC(targetPath);
-        });
-};
+if (require.main === module) {
+    runCli(process.argv.slice(2));
+}
 
-compressFile(srcPath + "favicon.ico", distPath + "favicon.ico.gz");
+module.exports = { gzipFavicon, stageAssets };

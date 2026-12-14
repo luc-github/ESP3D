@@ -791,7 +791,7 @@ def run_docker(argv):
     # caches: named volumes, or folders when ESP3D_DOCKER_CACHE is set (CI)
     cache = os.environ.get("ESP3D_DOCKER_CACHE")
     vols = {"pio": "/root/.platformio", "arduino": "/opt/arduino-cli",
-            "build": "/work/build"}
+            "build": "/work/build", "npm": "/root/.npm"}
     cmd = [docker, "run", "--rm", "--init",
            "-v", f"{REPO_ROOT}:/src:ro", "-v", f"{out}:/out"]
     for name, mount in vols.items():

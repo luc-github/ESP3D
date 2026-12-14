@@ -21,6 +21,43 @@ so you need to use the right one, the [ESP3D-Configurator](https://luc-github.gi
 
 Please go to [esp3d.io](https://esp3d.io/esp3d/version-3x/) for documentation and installation
 
+## Build from source
+
+Clone with the submodules (WebUI and the embedded fallback page):
+
+```bash
+git clone --recursive https://github.com/luc-github/ESP3D.git
+# or, in an existing clone:
+git submodule update --init
+```
+
+The small embedded fallback page (served when no `index.html` is on the
+filesystem, or with `/?forcefallback=yes`) lives in the
+[`ESP3D-Embedded-WebPage`](https://github.com/luc-github/ESP3D-Embedded-WebPage)
+submodule at `embedded/`. Its `esp3d` target is converted into
+`esp3d/src/modules/http/embedded.h` and `favicon.h`, which are committed in
+ESP3D so Arduino IDE / arduino-cli builds and builds without Node.js work out
+of the box.
+
+- **Prerequisite to rebuild the embedded page:** Node.js **v24.23.0** and npm
+  **12.2.3** on the PATH (already included in the `build_variants.py --docker`
+  image).
+- **Automatic:** PlatformIO (`platformIO/extra_script.py`) and
+  `tools/build_variants/build_variants.py` check the submodule sources on each
+  build and rebuild the page only when they changed (or when the headers are
+  missing). If the submodule is not initialized, the committed headers are used.
+- **Manual:**
+
+  ```bash
+  python tools/build_embedded.py          # rebuild only if embedded/ changed
+  python tools/build_embedded.py --force  # force npm ci + webpack build
+  python tools/build_embedded.py --check  # fail if embedded.h is out of date
+  ```
+
+- **Firmware builds:** `pio run -e esp32dev`, or
+  `python tools/build_variants/build_variants.py --docker --tag light` (see
+  [tools/build_variants/README.md](tools/build_variants/README.md)).
+
 > [!WARNING]
 >### Disclaimer
 > The software is provided 'as is,' without any warranty of any kind, expressed or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose, and non-infringement. In no event shall the authors or copyright holders be liable for any claim, damages, or other liability, whether in an action of contract, tort, or otherwise, arising from, out of, or in connection with the software or the use or other dealings in the software.

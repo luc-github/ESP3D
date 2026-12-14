@@ -1,4 +1,7 @@
 const path = require("path");
+const webpack = require("webpack");
+//embedded page target (EMBEDDED_TARGET): links of the page and dist subfolder
+const target = require("./targets.js").currentTarget();
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const { CleanWebpackPlugin } = require("clean-webpack-plugin");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
@@ -8,12 +11,16 @@ const HTMLInlineCSSWebpackPlugin =
     require("html-inline-css-webpack-plugin").default;
 const Compression = require("compression-webpack-plugin");
 
+const outputPath = process.env.EMBEDDED_OUT_DIR
+    ? path.resolve(process.env.EMBEDDED_OUT_DIR)
+    : path.resolve(__dirname, "../dist", target.id);
+
 module.exports = {
     mode: "production", // this trigger webpack out-of-box prod optimizations
     entry: path.resolve(__dirname, "../src/index.js"),
     output: {
         filename: `[name].[hash].js`, // [hash] is useful for cache busting!
-        path: path.resolve(__dirname, "../dist"),
+        path: outputPath,
     },
     module: {
         rules: [
@@ -32,9 +39,11 @@ module.exports = {
                                 [
                                     "@babel/preset-env",
                                     {
-                                        useBuiltIns: "usage",
+                                        // no core-js polyfills: every
+                                        // feature used is native in the
+                                        // target browsers, and polyfills
+                                        // were ~40% of the page size
                                         debug: false,
-                                        corejs: 3,
                                         targets: { chrome: "88" },
                                     },
                                 ],
@@ -46,6 +55,9 @@ module.exports = {
         ],
     },
     plugins: [
+        new webpack.DefinePlugin({
+            __EMBEDDED_LINKS__: JSON.stringify(target.links),
+        }),
         // always deletes the dist folder first in each build run.
         new CleanWebpackPlugin(),
         new MiniCssExtractPlugin({
@@ -68,7 +80,21 @@ module.exports = {
             filename: "[path][base].gz",
             algorithm: "gzip",
             exclude: /.map$/,
-            deleteOriginalAssets: "keep-source-map",
+            deleteOriginalAssets: false,
+        }),
+        new Compression({
+            test: /\.(html)$/,
+            filename: "[path][base].br",
+            algorithm: "brotliCompress",
+            compressionOptions: {
+                level: 11, // max compression
+            },
+            exclude: /.map$/,
+            // Both instances must keep deleteOriginalAssets: false - webpack's
+            // deleteAsset cascades to "related" assets, so letting one plugin
+            // delete index.html would remove the other's compressed output.
+            // The plain index.html is removed by the pack script instead.
+            deleteOriginalAssets: false,
         }),
     ],
     optimization: {
@@ -78,7 +104,8 @@ module.exports = {
                 minimizerOptions: {
                     collapseWhitespace: true,
                     minifyCSS: true,
-                    minifyJS: true,
+                    // no console output in the firmware page
+                    minifyJS: { compress: { drop_console: true } },
                 },
                 minify: (data, minimizerOptions) => {
                     const htmlMinifier = require("html-minifier-terser");
@@ -89,5 +116,6 @@ module.exports = {
             }),
         ],
     },
-    devtool: "source-map", // supposedly the ideal type without bloating bundle size
+    // No source maps in production firmware to minimize HTML size.
+    devtool: false,
 };
