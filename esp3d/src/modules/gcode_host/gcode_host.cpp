@@ -100,6 +100,30 @@ bool GcodeHost::push(const uint8_t *sbuf, size_t len) {
   return true;
 }
 
+bool GcodeHost::isGrbl() {
+  uint8_t fw = ESP3DSettings::GetFirmwareTarget();
+  return fw == GRBL || fw == GRBLHAL;
+}
+
+// GRBL status report while the machine is busy (lowercased line).
+// Run covers probing (G38.x), Home covers $H, Jog and Tool (M6) are grblHAL.
+// Hold and Door are included on purpose: a feed hold or an open safety door
+// keeps the stream waiting until the machine is resumed or the stream is
+// aborted ([ESP701]action=ABORT), instead of timing out.
+bool GcodeHost::isGrblBusy(String& line) {
+  if (!isGrbl()) {
+    return false;
+  }
+  return line.startsWith("<run") || line.startsWith("<hold") ||
+         line.startsWith("<jog") || line.startsWith("<door") ||
+         line.startsWith("<home") || line.startsWith("<tool");
+}
+
+// GRBL status report in alarm state: the pending "ok" will never come
+bool GcodeHost::isGrblAlarm(String& line) {
+  return isGrbl() && line.startsWith("<alarm");
+}
+
 bool GcodeHost::isAck(String &line) {
   if (line.indexOf("ok") != -1) {
     esp3d_log("got ok");
@@ -136,6 +160,15 @@ void GcodeHost::flush() {
     if (_response.indexOf("error") != -1) {
       esp3d_log_e("Got error");
       _step = HOST_ERROR_STREAM;
+    } else if (_step == HOST_WAIT4_ACK && isGrblAlarm(_response)) {
+      esp3d_log_e("Got alarm");
+      _error = ERROR_ALARM;
+      _step = HOST_ERROR_STREAM;
+    } else if (_step == HOST_WAIT4_ACK && isGrblBusy(_response)) {
+      // GRBL holds back "ok" until its planner has room, which can take
+      // longer than ESP_HOST_TIMEOUT on long, slow moves. A status report
+      // showing the machine still busy means it is alive: restart timeout.
+      _startTimeOut = millis();
     }
   }
   // What is have processing to do
@@ -144,6 +177,7 @@ void GcodeHost::flush() {
 }
 
 void GcodeHost::startStream() {
+  _lastStatusPoll = 0;
   if (_fsType == TYPE_SCRIPT_STREAM) {
     _totalSize = _script.length();
     esp3d_log("Script line %s opened, size is %d", _script.c_str(), _totalSize);
@@ -383,13 +417,22 @@ void GcodeHost::handle() {
     case HOST_PROCESS_LINE:
       processCommand();
       break;
-    case HOST_WAIT4_ACK:
+    case HOST_WAIT4_ACK: {
+      // GRBL: poll status (realtime '?', no newline) so a long move keeps
+      // the stream alive via isGrblBusy(), even with no web client polling
+      if (isGrbl() && millis() - _lastStatusPoll > 1000) {
+        _lastStatusPoll = millis();
+        esp3d_commands.dispatch("?", esp3d_commands.getOutputClient(), no_id,
+                                ESP3DMessageType::realtimecmd,
+                                ESP3DClientType::stream,
+                                ESP3DAuthenticationLevel::admin);
+      }
       if (millis() - _startTimeOut > ESP_HOST_TIMEOUT) {
         esp3d_log("Timeout waiting for ack");
         _error = ERROR_TIME_OUT;
         _step = HOST_ERROR_STREAM;
       }
-      break;
+    } break;
     case HOST_PAUSE_STREAM:
       // TODO pause stream
       break;
