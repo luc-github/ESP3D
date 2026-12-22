@@ -272,7 +272,7 @@ bool MKSService::dispatch(ESP3DMessage *message) {
     return false;
   }
   if (message->size > 0 && message->data) {
-    if (sendGcodeFrame((const char *)message->data)) {
+    if (sendGcodeFrame((const char *)message->data, message->size)) {
       esp3d_message_manager.deleteMsg(message);
       return true;
     }
@@ -319,8 +319,20 @@ uint MKSService::getFragmentID(uint32_t fragmentNumber, bool isLast) {
 }
 
 bool MKSService::sendFirstFragment(const char *filename, size_t filesize) {
-  uint fileNameLen = strlen(filename);
-  uint dataLen = fileNameLen + 5;
+  if (!filename) {
+    return false;
+  }
+  size_t fileNameLen = strlen(filename);
+  // Marlin overflows its name buffer past MKS_FILENAME_MAX_SIZE, and drops
+  // the frame if the data length is not name length + 5
+  if (fileNameLen == 0 || fileNameLen > MKS_FILENAME_MAX_SIZE) {
+    esp3d_log_e("Invalid file name length: %d", fileNameLen);
+    return false;
+  }
+  size_t dataLen = fileNameLen + 5;
+  if (dataLen + MKS_FRAME_OVERHEAD > MKS_FRAME_SIZE) {
+    return false;
+  }
   clearFrame();
   // Head Flag
   _frame[MKS_FRAME_HEAD_OFFSET] = MKS_FRAME_HEAD_FLAG;
@@ -330,14 +342,14 @@ bool MKSService::sendFirstFragment(const char *filename, size_t filesize) {
   _frame[MKS_FRAME_DATALEN_OFFSET] = dataLen & 0xff;
   _frame[MKS_FRAME_DATALEN_OFFSET + 1] = dataLen >> 8;
   // FileName size
-  _frame[MKS_FRAME_DATA_OFFSET] = strlen(filename);
+  _frame[MKS_FRAME_DATA_OFFSET] = (uint8_t)fileNameLen;
   // File Size
   _frame[MKS_FRAME_DATA_OFFSET + 1] = filesize & 0xff;
   _frame[MKS_FRAME_DATA_OFFSET + 2] = (filesize >> 8) & 0xff;
   _frame[MKS_FRAME_DATA_OFFSET + 3] = (filesize >> 16) & 0xff;
   _frame[MKS_FRAME_DATA_OFFSET + 4] = (filesize >> 24) & 0xff;
   // Filename
-  strncpy((char *)&_frame[MKS_FRAME_DATA_OFFSET + 5], filename, fileNameLen);
+  memcpy(&_frame[MKS_FRAME_DATA_OFFSET + 5], filename, fileNameLen);
   // Tail Flag
   _frame[dataLen + 4] = MKS_FRAME_TAIL_FLAG;
   esp3d_log("Filename: %s  Filesize: %d", filename, filesize);
@@ -544,17 +556,21 @@ void MKSService::messageWiFiControl(const uint8_t *dataFrame,
       }
       break;
     case DISCONNECT_STA:
-      esp3d_log("CONNECT_STA");
+      esp3d_log("DISCONNECT_STA");
       if (NetConfig::started()) {
         NetConfig::end();
       }
       break;
     case REMOVE_STA_INFO:
+      // forget the station credentials only, other settings are kept
       esp3d_log("REMOVE_STA_INFO");
       if (NetConfig::started()) {
         NetConfig::end();
       }
-      ESP3DSettings::reset(true);
+      if (!ESP3DSettings::writeString(ESP_STA_SSID, "") ||
+          !ESP3DSettings::writeString(ESP_STA_PASSWORD, "")) {
+        esp3d_log_e("Cannot clear station credentials");
+      }
       break;
     default:
       esp3d_log_e("WiFi control flag not supported");
@@ -577,13 +593,11 @@ void MKSService::messageException(const uint8_t *dataFrame,
 
 void MKSService::messageWiFiConfig(const uint8_t *dataFrame,
                                    const size_t dataSize) {
-  String ssid;
-  String password;
   String savedSsid;
   String savedPassword;
   bool needrestart = false;
-  // Sanity check
-  if (dataSize < 2) {
+  // Data: mode (1), ssid length (1), ssid, password length (1), password
+  if (!dataFrame || dataSize < 3) {
     esp3d_log_e("Invalid data");
     return;
   }
@@ -592,27 +606,36 @@ void MKSService::messageWiFiConfig(const uint8_t *dataFrame,
     esp3d_log_e("Invalid mode");
     return;
   }
-  if ((dataFrame[1] > dataSize - 3) || (dataFrame[1] == 0) ||
-      (dataFrame[1] > MAX_SSID_LENGTH)) {
+  bool isAP = (dataFrame[0] == MKS_FRAME_NETWORK_AP_MODE);
+  size_t ssidLen = dataFrame[1];
+  if ((ssidLen == 0) || (ssidLen > MAX_SSID_LENGTH) ||
+      (3 + ssidLen > dataSize)) {
     esp3d_log_e("Invalid ssid size");
     return;
   }
-  if ((uint)(dataFrame[1] + 3) > dataSize) {
-    esp3d_log_e("Overflow password size");
-    return;
-  }
-  if ((dataFrame[dataFrame[1] + 2]) > MAX_PASSWORD_LENGTH) {
+  size_t passwordLen = dataFrame[2 + ssidLen];
+  if ((passwordLen > MAX_PASSWORD_LENGTH) ||
+      (3 + ssidLen + passwordLen > dataSize)) {
     esp3d_log_e("Invalid password size");
     return;
   }
   // get SSID and password
-  for (uint8_t i = 0; i < dataFrame[1]; i++) {
-    ssid += (char)dataFrame[2 + i];
+  char ssid[MAX_SSID_LENGTH + 1];
+  char password[MAX_PASSWORD_LENGTH + 1];
+  memcpy(ssid, &dataFrame[2], ssidLen);
+  ssid[ssidLen] = '\0';
+  memcpy(password, &dataFrame[3 + ssidLen], passwordLen);
+  password[passwordLen] = '\0';
+  // same rules as the settings commands; a 0x00 byte would cut the value
+  if ((strlen(ssid) != ssidLen) || (strlen(password) != passwordLen) ||
+      !ESP3DSettings::isValidStringSetting(
+          ssid, isAP ? ESP_AP_SSID : ESP_STA_SSID) ||
+      !ESP3DSettings::isValidStringSetting(
+          password, isAP ? ESP_AP_PASSWORD : ESP_STA_PASSWORD)) {
+    esp3d_log_e("Invalid ssid or password");
+    return;
   }
-  for (uint8_t j = 0; j < dataFrame[2 + dataFrame[1]]; j++) {
-    password += (char)dataFrame[3 + j + dataFrame[1]];
-  }
-  if (dataFrame[0] == MKS_FRAME_NETWORK_AP_MODE) {
+  if (isAP) {
     if (ESP3DSettings::readByte(ESP_RADIO_MODE) != ESP_WIFI_AP) {
       ESP3DSettings::writeByte(ESP_RADIO_MODE, ESP_WIFI_AP);
       needrestart = true;
@@ -620,11 +643,11 @@ void MKSService::messageWiFiConfig(const uint8_t *dataFrame,
     savedSsid = ESP3DSettings::readString(ESP_AP_SSID);
     savedPassword = ESP3DSettings::readString(ESP_AP_PASSWORD);
     if (savedSsid != ssid) {
-      ESP3DSettings::writeString(ESP_AP_SSID, ssid.c_str());
+      ESP3DSettings::writeString(ESP_AP_SSID, ssid);
       needrestart = true;
     }
     if (savedPassword != password) {
-      ESP3DSettings::writeString(ESP_AP_PASSWORD, password.c_str());
+      ESP3DSettings::writeString(ESP_AP_PASSWORD, password);
       needrestart = true;
     }
   } else {
@@ -635,11 +658,11 @@ void MKSService::messageWiFiConfig(const uint8_t *dataFrame,
     savedSsid = ESP3DSettings::readString(ESP_STA_SSID);
     savedPassword = ESP3DSettings::readString(ESP_STA_PASSWORD);
     if (savedSsid != ssid) {
-      ESP3DSettings::writeString(ESP_STA_SSID, ssid.c_str());
+      ESP3DSettings::writeString(ESP_STA_SSID, ssid);
       needrestart = true;
     }
     if (savedPassword != password) {
-      ESP3DSettings::writeString(ESP_STA_PASSWORD, password.c_str());
+      ESP3DSettings::writeString(ESP_STA_PASSWORD, password);
       needrestart = true;
     }
     if (needrestart) {
@@ -673,35 +696,64 @@ void MKSService::sendFrameDone() {
 }
 
 bool MKSService::sendGcodeFrame(const char *cmd) {
-  if (_uploadMode) {
+  if (!cmd) {
     return false;
   }
-  String tmp = cmd;
-  if (tmp.endsWith("\n")) {
-    tmp[tmp.length() - 1] = '\0';
+  return sendGcodeFrame(cmd, strlen(cmd));
+}
+
+// One frame per command line: the message is split on '\r' and '\n', empty
+// lines are skipped. All lines are checked first, so a message with a line
+// over MKS_GCODE_LINE_MAX_SIZE is rejected before anything is sent. One line
+// per frame: Marlin queues the lines of a frame in a 288-byte FIFO and drops
+// (without "ok") a line that does not fit.
+bool MKSService::sendGcodeFrame(const char *cmd, size_t len) {
+  if (_uploadMode || !cmd) {
+    return false;
   }
-  esp3d_log("Packing: *%s*, size=%d", tmp.c_str(), strlen(tmp.c_str()));
+  for (uint8_t pass = 0; pass < 2; pass++) {
+    size_t pos = 0;
+    while (pos < len) {
+      size_t end = pos;
+      while (end < len && cmd[end] != '\n' && cmd[end] != '\r') {
+        end++;
+      }
+      size_t lineLen = end - pos;
+      if (lineLen > 0) {
+        if (pass == 0) {
+          if (lineLen > MKS_GCODE_LINE_MAX_SIZE) {
+            esp3d_log_e("Command too long for a frame: %d", lineLen);
+            return false;
+          }
+        } else if (!sendCommandLine(&cmd[pos], lineLen)) {
+          return false;
+        }
+      }
+      pos = end + 1;
+    }
+  }
+  return true;
+}
+
+// Frame type 0x01: line + "\r\n"; len <= MKS_GCODE_LINE_MAX_SIZE
+bool MKSService::sendCommandLine(const char *line, size_t len) {
+  size_t dataLen = len + 2;
+  size_t frameLen = dataLen + MKS_FRAME_OVERHEAD;
+  if (frameLen > MKS_FRAME_SIZE) {
+    return false;
+  }
   clearFrame();
   _frame[MKS_FRAME_HEAD_OFFSET] = MKS_FRAME_HEAD_FLAG;
   _frame[MKS_FRAME_TYPE_OFFSET] = MKS_FRAME_DATA_COMMAND_TYPE;
-  for (uint i = 0; i < strlen(tmp.c_str()); i++) {
-    _frame[MKS_FRAME_DATA_OFFSET + i] = tmp[i];
-  }
-  _frame[MKS_FRAME_DATA_OFFSET + strlen(tmp.c_str())] = '\r';
-  _frame[MKS_FRAME_DATA_OFFSET + strlen(tmp.c_str()) + 1] = '\n';
-  _frame[MKS_FRAME_DATA_OFFSET + strlen(tmp.c_str()) + 2] = MKS_FRAME_TAIL_FLAG;
-  _frame[MKS_FRAME_DATALEN_OFFSET] = (strlen(tmp.c_str()) + 2) & 0xff;
-  _frame[MKS_FRAME_DATALEN_OFFSET + 1] =
-      ((strlen(tmp.c_str()) + 2) >> 8) & 0xff;
-
-  esp3d_log("Size of data in frame %d ", strlen(tmp.c_str()) + 2);
-  // for (uint i =0; i< strlen(tmp.c_str())+7;i++){
-  // esp3d_log("%c %x",_frame[i],_frame[i]);
-  // }
-
+  _frame[MKS_FRAME_DATALEN_OFFSET] = dataLen & 0xff;
+  _frame[MKS_FRAME_DATALEN_OFFSET + 1] = (dataLen >> 8) & 0xff;
+  memcpy(&_frame[MKS_FRAME_DATA_OFFSET], line, len);
+  _frame[MKS_FRAME_DATA_OFFSET + len] = '\r';
+  _frame[MKS_FRAME_DATA_OFFSET + len + 1] = '\n';
+  _frame[MKS_FRAME_DATA_OFFSET + dataLen] = MKS_FRAME_TAIL_FLAG;
+  esp3d_log("Size of data in frame %d ", dataLen);
   if (canSendFrame()) {
-    if (esp3d_serial_service.writeBytes(_frame, strlen(tmp.c_str()) + 7) ==
-        (strlen(tmp.c_str()) + 7)) {
+    if (esp3d_serial_service.writeBytes(_frame, frameLen) == frameLen) {
       esp3d_log("Ok");
       sendFrameDone();
       return true;

@@ -19,6 +19,18 @@ Nothing is changed yet; each step below is a separate change, built with
 Cloud (types 0x04, 0x05, cloud fields of frame 0x00) is MKS-only and is deliberately not supported
 (never tested). It stays out of scope.
 
+Corrected and annotated protocol: `docs/mks_protocol.md`. Marlin limits found while writing it:
+- first fragment: Marlin copies the name into a 30-byte buffer without bound, so path + name must
+  be <= 29 bytes (applied: `MKS_FILENAME_MAX_SIZE` 29);
+- G-code: Marlin drops lines >= 99 bytes without reply and a 98-byte line is left unterminated in
+  its buffer, so a command line must be <= 97 bytes (applied: `MKS_GCODE_LINE_MAX_SIZE` 97). A
+  frame could hold several lines, but Marlin queues them in a 288-byte FIFO and drops a line that
+  does not fit without "ok": ESP3D keeps one line per frame;
+- network frame: Id_string is read only if its length is 20, Ver_string only if < 20, SSID only
+  if < 32, password only if < 64;
+- Marlin resets the ESP (reset pin) after 120 s without any byte from it, so the network frame is
+  also the link keep-alive (see phase 3 item 2).
+
 ## Phase 1 — ESP32 support (missing since the 3.0 code base)
 
 **State (2026-12-22): code done, builds OK (`esp8266-mks`, `esp32-mks`, native build: Docker was
@@ -72,6 +84,18 @@ client (`mks_serial`).
 
 ## Phase 2 — safety fixes (both arches)
 
+**State (2026-12-22): code done, builds OK (`esp8266-mks`, `esp32-mks`, native build), not tested
+on hardware.**
+- Item 1: `sendGcodeFrame(cmd, len)` (dispatch passes the message size); lines split on `\r` / `\n`,
+  empty lines skipped, one frame per line (`sendCommandLine()`); a line over
+  `MKS_GCODE_LINE_MAX_SIZE` (97, Marlin limit) rejects the whole message before anything is sent.
+- Item 2: name length 1..`MKS_FILENAME_MAX_SIZE` (29, Marlin buffer), `memcpy` into `_frame`.
+- Item 3: `MKSFileupload()` marks the upload failed (HTTP 500) when the first fragment fails.
+- Item 4: lengths checked against `dataSize` (`3 + ssid_len + key_len`); values checked with
+  `isValidStringSetting()` (so passwords are empty or >= 8 characters, AP and STA) and must not
+  hold a 0x00 byte; nothing is written if a check fails.
+- Item 5: "forget" clears `ESP_STA_SSID` / `ESP_STA_PASSWORD` only (network still stopped).
+
 1. `sendGcodeFrame()`: bound the command length (`MKS_FRAME_SIZE - 7`), reject or split longer
    messages; split multi-line messages into one frame per line; strip `\r\n` as well as `\n`.
 2. `sendFirstFragment()`: reject file names longer than 255 bytes (Marlin drops the frame when
@@ -86,7 +110,8 @@ client (`mks_serial`).
 ## Phase 3 — protocol behaviour
 
 1. Scan reply: always send a 0x04 frame, with 0 hotspots when nothing is found (Marlin waits for
-   it after sending 0x07); allow up to 20 hotspots (PDF limit; code allows 16); skip hidden SSIDs.
+   it after sending 0x07); allow up to 19 hotspots (Marlin ignores the whole list when N >= 20,
+   despite the PDF "no more than 20"; code allows 16); skip hidden SSIDs.
 2. Network frame 0x00: send it once right after the network starts and after any change made by
    0x00 / 0x09, not only every 10 s. Keep sending it (state "link fail") when the network is
    stopped by 0x09 / 0x02, so the MCU display does not keep a stale state (today
