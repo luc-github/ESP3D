@@ -1,4 +1,4 @@
-from os import remove, environ
+from os import remove, environ, makedirs
 from os.path import join, isfile
 import re
 Import("env")
@@ -22,6 +22,73 @@ if variant_dir:
     configuration_file = join(variant_dir, "esp3d_variant_config.h")
     print("Build variant configuration:", configuration_file)
     env.Append(CPPDEFINES=["ESP3D_VARIANT_BUILD"], CPPPATH=[variant_dir])
+
+
+# per-env configuration: platformIO/configurations/<env>.h holds only the
+# options that differ from esp3d/configuration.h, one per line:
+#   #define KEY        enable a feature (uncomment its line)
+#   #define KEY value  set a value
+#   #undef KEY         disable a feature (comment its line)
+# A full copy of configuration.h with these changes is generated in the env
+# build folder and used instead of configuration.h (same mechanism as the
+# build variants). Without such a file, configuration.h is used as before.
+def read_env_config(path):
+    overrides = {}
+    in_comment = False
+    with open(path, "r", encoding="utf-8") as fh:
+        for num, raw in enumerate(fh, 1):
+            line = raw.strip()
+            if in_comment:
+                in_comment = "*/" not in line
+                continue
+            if line.startswith("/*"):
+                in_comment = "*/" not in line
+                continue
+            if not line or line.startswith("//"):
+                continue
+            m = re.match(r"^#\s*define\s+(\w+)(?:\s+(.+))?$", line)
+            if m:
+                overrides[m.group(1)] = m.group(2) if m.group(2) else True
+                continue
+            m = re.match(r"^#\s*undef\s+(\w+)\s*$", line)
+            if m:
+                overrides[m.group(1)] = False
+                continue
+            raise ValueError("%s:%d: only #define / #undef lines are allowed: %s"
+                             % (path, num, line))
+    return overrides
+
+
+env_config_file = join(ROOT_DIR, "platformIO", "configurations",
+                       env["PIOENV"] + ".h")
+if not variant_dir and isfile(env_config_file):
+    sys.path.insert(0, join(ROOT_DIR, "tools", "build_variants"))
+    import build_variants
+    try:
+        text = build_variants.generate_config(
+            env["PIOENV"], read_env_config(env_config_file), keep_myconfig=True,
+            origin="platformIO/extra_script.py from platformIO/configurations/"
+            + env["PIOENV"] + ".h for env")
+    except ValueError as exc:
+        print("Error: env configuration:", exc)
+        env.Exit(1)
+    # the generated file is in the build folder: find myconfig.h in esp3d/
+    myconfig = join(ROOT_DIR, "esp3d", "myconfig.h").replace("\\", "/")
+    text = text.replace('"myconfig.h"', '"' + myconfig + '"')
+    env_config_dir = join(env.subst("$BUILD_DIR"), "esp3d_config")
+    configuration_file = join(env_config_dir, build_variants.GENERATED_NAME)
+    old = None
+    if isfile(configuration_file):
+        with open(configuration_file, "r", encoding="utf-8") as fh:
+            old = fh.read()
+    # keep the timestamp when unchanged: no useless full rebuild
+    if old != text:
+        makedirs(env_config_dir, exist_ok=True)
+        with open(configuration_file, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+    print("Env configuration:", env_config_file, "->", configuration_file)
+    env.Append(CPPDEFINES=["ESP3D_VARIANT_BUILD"], CPPPATH=[env_config_dir])
+
 print("Check if need to add some library to path")
 if isfile(configuration_file):
     fh = open(configuration_file, 'r', encoding='utf-8')

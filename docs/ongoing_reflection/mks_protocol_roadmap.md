@@ -5,6 +5,15 @@ and the Marlin MCU side (`Marlin/src/lcd/extui/mks_ui/wifi_module.cpp`, `draw_se
 Phases 1-4 are done (state in each phase); each step below is a separate change, built with
 `python tools/build_variants/build_variants.py --docker esp8266-mks esp32-mks`.
 
+PlatformIO envs `esp8266-mks` and `esp32-mks` (2026-12-22): options in
+`platformIO/configurations/<env>.h` (only the differences from `configuration.h`), applied by
+`platformIO/extra_script.py`; both build (native). Kept for MKS only: the other board envs keep
+their `-D` flags (variants and `--coverage` read them).
+
+Left: hardware tests (`fw_simulator.py marlin --mks` on ESP8266 and ESP32, then a real MKS board;
+1958400 baud on S2/S3/C3/C6), then the ESP3D-Configurator note (flag pins, ESP32 support) and the
+3.2 release notes entry.
+
 ## Reference: where the PDF is wrong (Marlin is the reference)
 
 | Item | PDF V1.0 | Marlin / ESP3D |
