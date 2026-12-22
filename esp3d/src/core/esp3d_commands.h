@@ -243,6 +243,8 @@ class ESP3DCommands {
   void setStreamSessionTimeout(uint8_t minutes);
   bool formatCommand(char* cmd, size_t len);
   ESP3DClientType getOutputClient(bool fromSettings = false);
+  // True when a message with this origin comes from the controller
+  bool isFromOutputClient(ESP3DClientType origin);
   void setOutputClient(ESP3DClientType output_client) {
     _output_client = output_client;
   }

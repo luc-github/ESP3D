@@ -2,7 +2,7 @@
 
 Status: draft (2026-12-22). Source of the audit: `docs/Transfer protocal  between ESP and MCU.pdf` (V1.0)
 and the Marlin MCU side (`Marlin/src/lcd/extui/mks_ui/wifi_module.cpp`, `draw_set.cpp`, 2.1.x).
-Phases 1-3 are done (state in each phase); each step below is a separate change, built with
+Phases 1-4 are done (state in each phase); each step below is a separate change, built with
 `python tools/build_variants/build_variants.py --docker esp8266-mks esp32-mks`.
 
 ## Reference: where the PDF is wrong (Marlin is the reference)
@@ -146,6 +146,19 @@ on hardware.**
    or queue commands while the board is busy.
 
 ## Phase 4 — clean-up
+
+**State (2026-12-22): code done, not tested on hardware.**
+- Item 1: MAC read as bytes, `esp_read_mac(ESP_MAC_WIFI_STA)` on ESP32 (since phase 3
+  `begin()` runs at boot, before the Wi-Fi: `WiFi.macAddress(mac)` of core 3.x returns NULL
+  without the station netif), `WiFi.macAddress(mac)` on ESP8266; `snprintf`, 20 characters.
+- Item 2: rule `ESP3DCommands::isFromOutputClient(origin)`: origin equal to the output client, or
+  in MKS mode origin `serial` (the serial service carries only the board link). Used for Lua,
+  `PRINTER_HAS_DISPLAY` and `DISPLAY_DEVICE`: board replies now reach Lua scripts, are no longer
+  rendered on the ESP3D display, and are no longer sent back to the board as `M117` (that was a
+  possible reply loop).
+- Item 3: `case MKS_TYPE_UNBIND` (logged, ignored), default logs the type; `DISCONNECT_STA` text
+  was fixed in phase 2; `MKS_FRAME_CLOUD_NOT_BINDED_STATE` = 0x11 (unused, cloud disabled).
+- Item 4: done in phase 2 (`docs/mks_protocol.md`).
 
 - Module ID: built from `WiFi.macAddress()` indexed as a `String` (ASCII of `"AA:BB:"`); use the
   `uint8_t mac[6]` overload.

@@ -1559,6 +1559,18 @@ ESP3DClientType ESP3DCommands::getOutputClient(bool fromSettings) {
 
 }
 
+bool ESP3DCommands::isFromOutputClient(ESP3DClientType origin) {
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  // MKS: commands go to the board through mks_serial, but its replies are
+  // read by the serial service (origin serial), which carries only the board
+  // link in this mode
+  if (origin == ESP3DClientType::serial) {
+    return true;
+  }
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
+  return origin == getOutputClient();
+}
+
 bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
   bool sendOk = true;
   String tmp;
@@ -1758,7 +1770,7 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
       // Add each client one by one
 #ifdef PRINTER_HAS_DISPLAY
       if (msg->origin != ESP3DClientType::remote_screen &&
-          msg->origin != getOutputClient()) {
+          !isFromOutputClient(msg->origin)) {
         if (msg->target == ESP3DClientType::all_clients) {
           // become the reference message
           msg->target = ESP3DClientType::remote_screen;
@@ -1777,7 +1789,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
 
 #if defined(ESP_LUA_INTERPRETER_FEATURE)
       if (msg->origin != ESP3DClientType::lua_script &&
-          msg->origin == getOutputClient() && esp3d_lua_interpreter.isScriptRunning()) {
+          isFromOutputClient(msg->origin) &&
+          esp3d_lua_interpreter.isScriptRunning()) {
         if (msg->target == ESP3DClientType::all_clients) {
           // become the reference message
           msg->target = ESP3DClientType::lua_script;
@@ -1814,7 +1827,7 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
 
 #if defined(DISPLAY_DEVICE)
       if (msg->origin != ESP3DClientType::rendering &&
-          msg->origin != getOutputClient()) {
+          !isFromOutputClient(msg->origin)) {
         if (msg->target == ESP3DClientType::all_clients) {
           // become the reference message
           msg->target = ESP3DClientType::rendering;

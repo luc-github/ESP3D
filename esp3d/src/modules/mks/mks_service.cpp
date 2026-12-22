@@ -30,6 +30,9 @@
 #endif// TELNET_FEATURE 
 #include "../wifi/wificonfig.h"
 #include "mks_service.h"
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_mac.h>
+#endif  // ARDUINO_ARCH_ESP32
 
 // Flag pins: ESP3D_MKS_ESP_FLAG_PIN / ESP3D_MKS_BOARD_FLAG_PIN (esp3d_pins.h)
 // Flag pins values
@@ -57,7 +60,7 @@
 
 // Cloud states
 #define MKS_FRAME_CLOUD_BINDED_STATE (char)0x12
-#define MKS_FRAME_CLOUD_NOT_BINDED_STATE (char)0x13
+#define MKS_FRAME_CLOUD_NOT_BINDED_STATE (char)0x11
 #define MKS_FRAME_CLOUD_DISCONNECTED_STATE (char)0x10
 #define MKS_FRAME_CLOUD_DISABLED_STATE (char)0x00
 
@@ -295,10 +298,18 @@ bool MKSService::begin() {
   pinMode(ESP3D_MKS_ESP_FLAG_PIN, OUTPUT);
   sendFrameDone();
   _started = true;
-  // max size is 21
-  sprintf(_moduleId, "HJNLM000%02X%02X%02X%02X%02X%02X", WiFi.macAddress()[0],
-          WiFi.macAddress()[1], WiFi.macAddress()[2], WiFi.macAddress()[3],
-          WiFi.macAddress()[4], WiFi.macAddress()[5]);
+  // Module ID: "HJNLM000" + station MAC address in hex = 20 characters, the
+  // only length Marlin accepts. Read when the Wi-Fi may not be started yet
+  // (begin() runs at boot): on ESP32 WiFi.macAddress() needs the station
+  // interface, so the MAC comes from esp_read_mac()
+  uint8_t mac[6] = {0};
+#if defined(ARDUINO_ARCH_ESP32)
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+#else
+  WiFi.macAddress(mac);
+#endif  // ARDUINO_ARCH_ESP32
+  snprintf(_moduleId, sizeof(_moduleId), "HJNLM000%02X%02X%02X%02X%02X%02X",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
   commandMode(true);
   requestNetworkFrame();
   return true;
@@ -536,7 +547,12 @@ void MKSService::handleFrame(const uint8_t type, const uint8_t *dataFrame,
       // ignored
       esp3d_log("************MKS_TYPE_CLOUD*************");
       break;
-    // not supported (cloud)
+    // not supported (cloud): unbind the cloud user
+    case MKS_TYPE_UNBIND:
+      // ignored
+      esp3d_log("************MKS_TYPE_UNBIND*************");
+      break;
+    // never sent by Marlin (the PDF scan request, Marlin uses 0x07)
     case MKS_TYPE_WID:
       // ignored
       esp3d_log("************MKS_TYPE_WID*************");
@@ -558,7 +574,8 @@ void MKSService::handleFrame(const uint8_t type, const uint8_t *dataFrame,
       messageWiFiControl(dataFrame, dataSize);
       break;
     default:
-      esp3d_log_e("Unknow type");
+      esp3d_log_e("Unknown frame type %d", type);
+      break;
   }
 }
 

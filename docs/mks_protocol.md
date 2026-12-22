@@ -156,7 +156,8 @@ Sent every 10 s, no reply.
 > - Port: the telnet port (23 when telnet is not built).
 > - Cloud: state `0x00`; Cloud_host is the ESP IP as text and Cloud_port the HTTP port (not read by
 >   Marlin, since the state is 0).
-> - Id_string: `HJNLM000` + 12 characters built from the MAC address (20 characters).
+> - Id_string: `HJNLM000` + the station MAC address as 12 hex digits (20 characters), read at
+>   boot even when the Wi-Fi is off.
 > - Ver_string: `ESP3D_` + firmware version.
 
 ### 2.2 G-code command (type 0x01)
@@ -349,7 +350,8 @@ type.
 > (so position reports, M114, never reach the ESP).
 >
 > **ESP3D**: the text is passed to the clients (WebUI, telnet, WebSocket…) like the reply of a
-> serial controller.
+> serial controller. It is the controller output: a running Lua script receives it, the ESP3D
+> display and the printer screen (`M117`) do not.
 
 ### 3.4 Exception (type 0x03)
 
@@ -382,7 +384,7 @@ No reply.
 
 ### 3.6 Unbind the cloud user (type 0x05) — cloud, not supported
 
-No data, no reply. Sent from the board's cloud bind screen. Ignored by ESP3D.
+No data, no reply. Sent from the board's cloud bind screen. Ignored by ESP3D (logged only).
 
 ### 3.7 Type 0x06
 
