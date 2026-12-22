@@ -31,9 +31,7 @@
 #include "../wifi/wificonfig.h"
 #include "mks_service.h"
 
-// Flag Pins
-#define ESP_FLAG_PIN 0
-#define BOARD_FLAG_PIN 4
+// Flag pins: ESP3D_MKS_ESP_FLAG_PIN / ESP3D_MKS_BOARD_FLAG_PIN (esp3d_pins.h)
 // Flag pins values
 #define BOARD_READY_FLAG_VALUE LOW
 
@@ -73,7 +71,7 @@
 
 #define MKS_TYPE_NET (char)0x0
 #define MKS_TYPE_PRINTER (char)0x1
-#define MKS_TYPE_TRANSFER (char)0x2
+// MKS_TYPE_TRANSFER (0x2) is in mks_service.h
 #define MKS_TYPE_EXCEPTION (char)0x3
 #define MKS_TYPE_CLOUD (char)0x4
 #define MKS_TYPE_UNBIND (char)0x5
@@ -99,12 +97,165 @@
 
 #define UPLOAD_BAUD_RATE 1958400
 
+// A frame whose bytes stop for longer than this is dropped
+#define FRAME_BYTE_TIMEOUT 500
+
+#if ESP3D_SERIAL_BUFFER_SIZE < MKS_FRAME_RX_DATA_MAX_SIZE
+#error ESP3D_SERIAL_BUFFER_SIZE is too small for the MKS frame decoder
+#endif
+
+// Decoder states
+#define RX_WAIT_HEAD 0
+#define RX_TYPE 1
+#define RX_LEN_LOW 2
+#define RX_LEN_HIGH 3
+#define RX_DATA 4
+#define RX_TAIL 5
+
+// Pending frames queue: written by the serial receive task on ESP32, read by
+// the main loop
+#if defined(ARDUINO_ARCH_ESP32)
+static portMUX_TYPE _pendingMux = portMUX_INITIALIZER_UNLOCKED;
+#define PENDING_LOCK() portENTER_CRITICAL(&_pendingMux)
+#define PENDING_UNLOCK() portEXIT_CRITICAL(&_pendingMux)
+#else
+#define PENDING_LOCK()
+#define PENDING_UNLOCK()
+#endif  // ARDUINO_ARCH_ESP32
+
 bool MKSService::_started = false;
 uint8_t MKSService::_frame[MKS_FRAME_SIZE] = {0};
 char MKSService::_moduleId[22] = {0};
 uint8_t MKSService::_uploadStatus = UNKNOW_STATE;
 long MKSService::_commandBaudRate = 115200;
 bool MKSService::_uploadMode = false;
+uint8_t MKSService::_rxState = RX_WAIT_HEAD;
+uint8_t MKSService::_rxType = 0;
+size_t MKSService::_rxDataLen = 0;
+uint32_t MKSService::_rxLastByteTime = 0;
+MKSService::PendingFrame MKSService::_pendingFrames[MKS_PENDING_FRAMES_COUNT];
+uint8_t MKSService::_pendingHead = 0;
+uint8_t MKSService::_pendingCount = 0;
+
+void MKSService::resetDecoder() {
+  _rxState = RX_WAIT_HEAD;
+  _rxDataLen = 0;
+}
+
+// Frame: head 0xA5, type, data length (2 bytes, LSB first), data, tail 0xFC.
+// The tail is checked at its position (4 + data length), so a 0xFC in the
+// data does not end the frame. A byte that breaks a frame is checked again as
+// a possible head, so a broken frame does not hide the next one.
+bool MKSService::decodeByte(uint8_t c, uint8_t *data, size_t &size,
+                            uint8_t &type) {
+  uint32_t now = millis();
+  if (_rxState != RX_WAIT_HEAD &&
+      (now - _rxLastByteTime) > FRAME_BYTE_TIMEOUT) {
+    esp3d_log_e("Frame timeout, partial frame dropped");
+    resetDecoder();
+  }
+  _rxLastByteTime = now;
+  switch (_rxState) {
+    case RX_WAIT_HEAD:
+      break;
+    case RX_TYPE:
+      if (isFrame((char)c)) {
+        _rxType = c;
+        _rxState = RX_LEN_LOW;
+        return false;
+      }
+      esp3d_log_e("Wrong frame type %x", c);
+      resetDecoder();
+      break;
+    case RX_LEN_LOW:
+      _rxDataLen = c;
+      _rxState = RX_LEN_HIGH;
+      return false;
+    case RX_LEN_HIGH:
+      _rxDataLen |= ((size_t)c) << 8;
+      if (_rxDataLen > MKS_FRAME_RX_DATA_MAX_SIZE) {
+        esp3d_log_e("Frame data length too big: %d", _rxDataLen);
+        resetDecoder();
+        break;
+      }
+      size = 0;
+      _rxState = (_rxDataLen == 0) ? RX_TAIL : RX_DATA;
+      return false;
+    case RX_DATA:
+      data[size] = c;
+      size++;
+      if (size >= _rxDataLen) {
+        _rxState = RX_TAIL;
+      }
+      return false;
+    case RX_TAIL:
+      resetDecoder();
+      if (isTail((char)c)) {
+        data[size] = 0x0;
+        type = _rxType;
+        return true;
+      }
+      esp3d_log_e("Wrong frame tail %x", c);
+      size = 0;
+      break;
+    default:
+      resetDecoder();
+      break;
+  }
+  // waiting for a head: other bytes are ignored
+  if (isHead((char)c)) {
+    _rxState = RX_TYPE;
+    size = 0;
+  } else {
+    esp3d_log("Byte outside frame ignored: %x", c);
+  }
+  return false;
+}
+
+bool MKSService::queueFrame(const uint8_t type, const uint8_t *dataFrame,
+                            const size_t dataSize) {
+  if (dataSize > MKS_PENDING_FRAME_DATA_SIZE) {
+    esp3d_log_e("Frame type %d too big (%d), ignored", type, dataSize);
+    return false;
+  }
+  bool done = false;
+  PENDING_LOCK();
+  if (_pendingCount < MKS_PENDING_FRAMES_COUNT) {
+    PendingFrame &frame = _pendingFrames[(_pendingHead + _pendingCount) %
+                                         MKS_PENDING_FRAMES_COUNT];
+    frame.type = type;
+    frame.size = (uint8_t)dataSize;
+    if (dataSize > 0) {
+      memcpy(frame.data, dataFrame, dataSize);
+    }
+    _pendingCount++;
+    done = true;
+  }
+  PENDING_UNLOCK();
+  if (!done) {
+    esp3d_log_e("Frame queue full, frame type %d ignored", type);
+  }
+  return done;
+}
+
+void MKSService::handlePendingFrames() {
+  PendingFrame frame;
+  while (true) {
+    bool found = false;
+    PENDING_LOCK();
+    if (_pendingCount > 0) {
+      memcpy(&frame, &_pendingFrames[_pendingHead], sizeof(PendingFrame));
+      _pendingHead = (_pendingHead + 1) % MKS_PENDING_FRAMES_COUNT;
+      _pendingCount--;
+      found = true;
+    }
+    PENDING_UNLOCK();
+    if (!found) {
+      return;
+    }
+    handleFrame(frame.type, frame.data, frame.size);
+  }
+}
 
 bool MKSService::isHead(const char c) { return (c == MKS_FRAME_HEAD_FLAG); }
 bool MKSService::isTail(const char c) { return (c == MKS_FRAME_TAIL_FLAG); }
@@ -131,8 +282,8 @@ bool MKSService::dispatch(ESP3DMessage *message) {
 
 bool MKSService::begin() {
   // setup the pins
-  pinMode(BOARD_FLAG_PIN, INPUT);
-  pinMode(ESP_FLAG_PIN, OUTPUT);
+  pinMode(ESP3D_MKS_BOARD_FLAG_PIN, INPUT);
+  pinMode(ESP3D_MKS_ESP_FLAG_PIN, OUTPUT);
   _started = true;
   // max size is 21
   sprintf(_moduleId, "HJNLM000%02X%02X%02X%02X%02X%02X", WiFi.macAddress()[0],
@@ -504,10 +655,10 @@ void MKSService::messageWiFiConfig(const uint8_t *dataFrame,
 
 bool MKSService::canSendFrame() {
   esp3d_log("Is board ready for frame?");
-  digitalWrite(ESP_FLAG_PIN, BOARD_READY_FLAG_VALUE);
+  digitalWrite(ESP3D_MKS_ESP_FLAG_PIN, BOARD_READY_FLAG_VALUE);
   uint32_t startTime = millis();
   while ((millis() - startTime) < FRAME_WAIT_TO_SEND_TIMEOUT) {
-    if (digitalRead(BOARD_FLAG_PIN) == BOARD_READY_FLAG_VALUE) {
+    if (digitalRead(ESP3D_MKS_BOARD_FLAG_PIN) == BOARD_READY_FLAG_VALUE) {
       esp3d_log("Yes");
       return true;
     }
@@ -518,7 +669,7 @@ bool MKSService::canSendFrame() {
 }
 
 void MKSService::sendFrameDone() {
-  digitalWrite(ESP_FLAG_PIN, !BOARD_READY_FLAG_VALUE);
+  digitalWrite(ESP3D_MKS_ESP_FLAG_PIN, !BOARD_READY_FLAG_VALUE);
 }
 
 bool MKSService::sendGcodeFrame(const char *cmd) {

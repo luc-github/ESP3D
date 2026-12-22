@@ -38,6 +38,16 @@
 #endif  // ESP_BRIDGE_TX_PIN
 #endif  // ESP_SERIAL_BRIDGE_OUTPUT
 
+// MKS serial protocol flag pins (MKS WiFi module: IO0 and IO4)
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+#ifndef ESP3D_MKS_ESP_FLAG_PIN
+#define ESP3D_MKS_ESP_FLAG_PIN 0
+#endif  // ESP3D_MKS_ESP_FLAG_PIN
+#ifndef ESP3D_MKS_BOARD_FLAG_PIN
+#define ESP3D_MKS_BOARD_FLAG_PIN 4
+#endif  // ESP3D_MKS_BOARD_FLAG_PIN
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
+
 #ifndef ESP_LOG_RX_PIN
 #define ESP_LOG_RX_PIN -1
 #endif  // ESP_LOG_RX_PIN

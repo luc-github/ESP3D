@@ -26,6 +26,9 @@
 #include "../../core/esp3d_string.h"
 #include "../authentication/authentication_service.h"
 #include "serial_service.h"
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+#include "../mks/mks_service.h"
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 
 #define SERIAL_COMMUNICATION_TIMEOUT 500
 
@@ -97,6 +100,21 @@ void ESP3DSerialService::receiveCb() {
   if (xSemaphoreTake(_mutex, portMAX_DELAY)) {
     // Get expected len of data
     size_t count = Serials[_serialIndex]->available();
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+    // MKS: the controller link carries frames only (no bridge in MKS mode)
+    if (_id == MAIN_SERIAL) {
+      while (count > 0) {
+        int data = Serials[_serialIndex]->read();
+        if (data == -1) {
+          esp3d_log_e("Serial read failed unexpectedly");
+          break;  // only break to release mutex
+        }
+        count--;
+        pushMKSByte((uint8_t)data);
+      }
+      count = 0;
+    }
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
     // bytes from the controller (output client) are never split into realtime
     // commands; the serial bridge is a text client: realtime command at the
     // start of a line only
@@ -178,6 +196,9 @@ bool ESP3DSerialService::begin(uint8_t serialIndex) {
   setParameters();
   esp3d_log("Baud rate is %d , default is %d", br, defaultBr);
   _buffer_size = 0;
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  MKSService::resetDecoder();
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
   // change only if different from current
   if (br != baudRate() || (_rxPin != -1) || (_txPin != -1)) {
     if (!ESP3DSettings::isValidIntegerSetting(br, ESP_BAUD_RATE)) {
@@ -251,6 +272,12 @@ void ESP3DSerialService::handle() {
       len--;
     }
   }
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  // frames other than text, received in the serial receive task
+  if (_id == MAIN_SERIAL) {
+    MKSService::handlePendingFrames();
+  }
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 }
 
 // Reset Serial Setting (baud rate)

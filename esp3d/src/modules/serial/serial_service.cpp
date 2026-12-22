@@ -25,6 +25,9 @@
 #include "../../core/esp3d_string.h"
 #include "../authentication/authentication_service.h"
 #include "serial_service.h"
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+#include "../mks/mks_service.h"
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 
 extern HardwareSerial *Serials[];
 
@@ -90,11 +93,46 @@ void ESP3DSerialService::flushBuffer() {
 }
 
 
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+// MKS: every byte from the board belongs to a frame. Text frames (G-code
+// replies) are messages to the clients; other frames are queued for the main
+// loop (on ESP32 this runs in the serial receive task)
+void ESP3DSerialService::pushMKSByte(uint8_t c) {
+  uint8_t type = 0;
+  if (MKSService::decodeByte(c, _buffer, _buffer_size, type)) {
+    if (type == MKS_TYPE_TRANSFER) {
+      if (_buffer_size > 0) {
+        flushBuffer();
+      }
+    } else {
+      MKSService::queueFrame(type, _buffer, _buffer_size);
+    }
+    _buffer_size = 0;
+  }
+}
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
+
 void ESP3DSerialService::updateBaudRate(uint32_t br) {
   if (br != _baudRate) {
+#if defined(ARDUINO_ARCH_ESP32)
+    // the receive task must not read while the baud rate changes
+    bool locked = (_mutex != NULL) && xSemaphoreTake(_mutex, portMAX_DELAY);
+#endif  // ARDUINO_ARCH_ESP32
     Serials[_serialIndex]->flush();
     Serials[_serialIndex]->updateBaudRate(br);
     _baudRate = br;
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+    // bytes received around the switch cannot be trusted
+    if (_id == MAIN_SERIAL) {
+      MKSService::resetDecoder();
+      _buffer_size = 0;
+    }
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
+#if defined(ARDUINO_ARCH_ESP32)
+    if (locked) {
+      xSemaphoreGive(_mutex);
+    }
+#endif  // ARDUINO_ARCH_ESP32
   }
 }
 

@@ -22,8 +22,21 @@
 #define _MKS_SERVICES_H
 
 #define MKS_FRAME_SIZE 1024
-#define MKS_FRAME_DATA_MAX_SIZE (MKS_FRAME_SIZE - 5 - 4)
+// Head (1) + type (1) + data length (2) + tail (1)
+#define MKS_FRAME_OVERHEAD 5
+// Largest data length of a received frame
+#define MKS_FRAME_RX_DATA_MAX_SIZE (MKS_FRAME_SIZE - MKS_FRAME_OVERHEAD)
+// Data of an upload fragment: frame minus overhead minus fragment id (4)
+#define MKS_FRAME_DATA_MAX_SIZE (MKS_FRAME_SIZE - MKS_FRAME_OVERHEAD - 4)
+// Received frames other than text (type 0x02) wait in a small queue until
+// the main loop handles them: their data is small (network config: 99 bytes)
+#define MKS_PENDING_FRAMES_COUNT 2
+#define MKS_PENDING_FRAME_DATA_SIZE 128
 #include "../../core/esp3d_message.h"
+
+// Type of a received frame that holds text from the board (G-code replies)
+#define MKS_TYPE_TRANSFER (char)0x2
+
 class MKSService {
  public:
   static bool begin();
@@ -39,6 +52,20 @@ class MKSService {
   static bool isTail(const char c);
   static bool isFrame(const char c);
   static bool isCommand(const char c);
+  // Frame decoder, fed byte by byte by the serial service.
+  // data: buffer of at least MKS_FRAME_RX_DATA_MAX_SIZE + 1 bytes, size: its
+  // fill level, both owned by the caller. Returns true when a complete frame
+  // was received: its type is in type and its data in data[0..size)
+  static bool decodeByte(uint8_t c, uint8_t* data, size_t& size,
+                         uint8_t& type);
+  // Drop any partial frame (baud rate switch, serial restart)
+  static void resetDecoder();
+  // Keep a received frame (other than text) for the main loop; can be called
+  // from the serial receive task (ESP32)
+  static bool queueFrame(const uint8_t type, const uint8_t* dataFrame,
+                         const size_t dataSize);
+  // Handle the queued frames: main loop only
+  static void handlePendingFrames();
   static bool sendFirstFragment(const char* filename, size_t filesize);
   static bool sendFragment(const uint8_t* dataFrame, const size_t dataSize,
                            uint fragmentID);
@@ -62,6 +89,20 @@ class MKSService {
   static uint8_t _frame[MKS_FRAME_SIZE];
   static char _moduleId[22];
   static bool _uploadMode;
+  // Decoder state
+  static uint8_t _rxState;
+  static uint8_t _rxType;
+  static size_t _rxDataLen;
+  static uint32_t _rxLastByteTime;
+  // Pending frames (ring buffer)
+  struct PendingFrame {
+    uint8_t type;
+    uint8_t size;
+    uint8_t data[MKS_PENDING_FRAME_DATA_SIZE];
+  };
+  static PendingFrame _pendingFrames[MKS_PENDING_FRAMES_COUNT];
+  static uint8_t _pendingHead;
+  static uint8_t _pendingCount;
 };
 
 #endif  //_SERIAL_SERVICES_H

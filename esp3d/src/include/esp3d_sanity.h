@@ -89,6 +89,33 @@
 #if defined(ESP_SERIAL_BRIDGE_OUTPUT)
 #error MKS serial protocol is not compatible with serial bridge output
 #endif  // defined(ESP_SERIAL_BRIDGE_OUTPUT)
+// MKS flag pins
+#if ESP3D_MKS_ESP_FLAG_PIN < 0 || ESP3D_MKS_BOARD_FLAG_PIN < 0
+#error ESP3D_MKS_ESP_FLAG_PIN and ESP3D_MKS_BOARD_FLAG_PIN must be set for MKS serial protocol
+#endif  // flag pins not set
+#if ESP3D_MKS_ESP_FLAG_PIN == ESP3D_MKS_BOARD_FLAG_PIN
+#error ESP3D_MKS_ESP_FLAG_PIN and ESP3D_MKS_BOARD_FLAG_PIN cannot be the same pin
+#endif  // same flag pins
+#if ESP3D_MKS_ESP_FLAG_PIN == ESP_RX_PIN || ESP3D_MKS_ESP_FLAG_PIN == ESP_TX_PIN || \
+    ESP3D_MKS_BOARD_FLAG_PIN == ESP_RX_PIN || ESP3D_MKS_BOARD_FLAG_PIN == ESP_TX_PIN
+#error MKS flag pins cannot be the serial RX/TX pins (ESP_RX_PIN / ESP_TX_PIN)
+#endif  // flag pins on serial pins
+#if defined(ARDUINO_ARCH_ESP8266)
+#if ESP3D_MKS_ESP_FLAG_PIN > 16 || ESP3D_MKS_BOARD_FLAG_PIN > 16 ||       \
+    (ESP3D_MKS_ESP_FLAG_PIN >= 6 && ESP3D_MKS_ESP_FLAG_PIN <= 11) || \
+    (ESP3D_MKS_BOARD_FLAG_PIN >= 6 && ESP3D_MKS_BOARD_FLAG_PIN <= 11)
+#error MKS flag pins must be ESP8266 GPIO 0-5 or 12-16 (6-11 are used by the flash)
+#endif  // ESP8266 pins
+#endif  // ARDUINO_ARCH_ESP8266
+#if defined(ARDUINO_ARCH_ESP32) && defined(SOC_GPIO_PIN_COUNT)
+#if ESP3D_MKS_ESP_FLAG_PIN >= SOC_GPIO_PIN_COUNT || \
+    ESP3D_MKS_BOARD_FLAG_PIN >= SOC_GPIO_PIN_COUNT
+#error MKS flag pins do not exist on this chip
+#endif  // pins out of range
+#endif  // ARDUINO_ARCH_ESP32 && SOC_GPIO_PIN_COUNT
+#if defined(CONFIG_IDF_TARGET_ESP32) && ESP3D_MKS_ESP_FLAG_PIN >= 34
+#error ESP3D_MKS_ESP_FLAG_PIN is an output: ESP32 GPIO 34-39 are input only
+#endif  // ESP32 input only pins
 #endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 
 /**************************

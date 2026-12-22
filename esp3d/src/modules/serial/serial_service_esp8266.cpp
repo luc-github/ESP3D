@@ -71,6 +71,9 @@ bool ESP3DSerialService::begin(uint8_t serialIndex) {
   setParameters();
   esp3d_log("Baud rate is %d , default is %d", br, defaultBr);
   _buffer_size = 0;
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  MKSService::resetDecoder();
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
   // change only if different from current
   if (br != baudRate() || (_rxPin != -1) || (_txPin != -1)) {
     if (!ESP3DSettings::isValidIntegerSetting(br, ESP_BAUD_RATE)) {
@@ -138,11 +141,17 @@ void ESP3DSerialService::handle() {
       free(sbuf);
     }
   }
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  // frames other than text received above
+  MKSService::handlePendingFrames();
+#else
   // we cannot left data in buffer too long
   // in case some commands "forget" to add \n
+  // (MKS: a partial frame is never flushed as text, the decoder drops it)
   if (((millis() - _lastflush) > TIMEOUT_SERIAL_FLUSH) && (_buffer_size > 0)) {
     flushBuffer();
   }
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 }
 
 // push collected data to buffer and proceed accordingly
@@ -152,97 +161,9 @@ void ESP3DSerialService::push2buffer(uint8_t *sbuf, size_t len) {
   }
   esp3d_log("buffer get %d data ", len);
 #if COMMUNICATION_PROTOCOL == MKS_SERIAL
-  static bool isFrameStarted = false;
-  static bool isCommandFrame = false;
-  static uint8_t type;
-  // expected size
-  static int16_t framePos = -1;
-  // currently received
-  static uint datalen = 0;
   for (size_t i = 0; i < len; i++) {
-    esp3d_log("Data : %c %x", sbuf[i], sbuf[i]);
-    framePos++;
     _lastflush = millis();
-    // so frame head was detected
-    if (isFrameStarted) {
-      // checking it is a valid Frame header
-      if (framePos == 1) {
-        esp3d_log("type = %x", sbuf[i]);
-        if (MKSService::isFrame(char(sbuf[i]))) {
-          if (MKSService::isCommand(char(sbuf[i]))) {
-            isCommandFrame = true;
-            esp3d_log("type: Command");
-          } else {
-            esp3d_log("type: other");
-            type = sbuf[i];
-            isCommandFrame = false;
-          }
-        } else {
-          esp3d_log_e("wrong frame type");
-          isFrameStarted = false;
-          _buffer_size = 0;
-        }
-      } else if ((framePos == 2) || (framePos == 3)) {
-        // add size to int
-        if (framePos == 2) {
-          datalen = sbuf[i];
-        } else {
-          datalen += (sbuf[i] << 8);
-          esp3d_log("Data len: %d", datalen);
-          if (datalen > (ESP3D_SERIAL_BUFFER_SIZE - 5)) {
-            esp3d_log_e("Overflow in data len");
-            isFrameStarted = false;
-            _buffer_size = 0;
-          }
-        }
-      } else if (MKSService::isTail(char(sbuf[i]))) {
-        esp3d_log("got tail");
-        _buffer[_buffer_size] = '\0';
-        esp3d_log("size is %d", _buffer_size);
-        // let check integrity
-        if (_buffer_size == datalen) {
-          esp3d_log("Flushing buffer");
-          if (isCommandFrame) {
-            flushBuffer();
-          } else {
-            MKSService::handleFrame(type, (const uint8_t *)_buffer,
-                                    _buffer_size);
-          }
-        } else {
-          esp3d_log_e("Error in data len");
-        }
-        // clear frame infos
-        _buffer_size = 0;
-        isFrameStarted = false;
-
-      } else {
-        // it is data
-        if (_buffer_size < ESP3D_SERIAL_BUFFER_SIZE - 5) {
-          _buffer[_buffer_size] = sbuf[i];
-          _buffer_size++;
-        } else {
-          esp3d_log_e("Overflow in data len");
-          isFrameStarted = false;
-          _buffer_size = 0;
-        }
-      }
-    } else {
-      // frame is not started let see if it is a head
-      if (MKSService::isHead(char(sbuf[i]))) {
-        esp3d_log("got head");
-        // yes it is
-        isFrameStarted = true;
-        framePos = 0;
-        _buffer_size = 0;
-      } else {
-        // no so let reset all and just ignore it
-        // TODO should we handle these data ?
-        esp3d_log_e("Unidentified data : %c %x", sbuf[i], sbuf[i]);
-        isCommandFrame = false;
-        framePos = -1;
-        datalen = 0;
-      }
-    }
+    pushMKSByte(sbuf[i]);
   }
 #else
   // bytes from the controller (output client) are never split into realtime

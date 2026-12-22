@@ -83,6 +83,10 @@ class ESP3DSerialService final {
 #if defined(ARDUINO_ARCH_ESP8266)
   void push2buffer(uint8_t *sbuf, size_t len);
 #endif // ARDUINO_ARCH_ESP8266
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  // feed one received byte to the MKS frame decoder
+  void pushMKSByte(uint8_t c);
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
   void flushBuffer();
   void flushChar(char c);
   void flushData(const uint8_t* data, size_t size, ESP3DMessageType type);

@@ -31,6 +31,7 @@ EXCLUDED = "excluded"                     # possible, not built on purpose
 # a value missing from the dict is possible on every chip
 OPTIONS = {
     "COMMUNICATION_PROTOCOL": (["RAW_SERIAL", "MKS_SERIAL"], {}),
+    "MKS flag pins (with MKS)": (["default (0/4)", "custom"], {}),
     "ESP_SERIAL_OUTPUT": (["USE_SERIAL_0", "USE_SERIAL_1", "USE_SERIAL_2"],
                           {"USE_SERIAL_2": SERIAL2}),
     "ESP_SERIAL_BRIDGE_OUTPUT": ([OFF, "USE_SERIAL_1", "USE_SERIAL_2"],
@@ -193,6 +194,11 @@ def values_of(option, variant, cfg):
         if variant["tool"] == "arduino":
             return ["Arduino IDE (arduino-cli)"]
         return ["2.x (esp32_4_4_7)"] if variant["target"] == "esp32_4_4_7" else ["3.x (PlatformIO)"]
+    if option.startswith("MKS flag pins"):
+        if get("COMMUNICATION_PROTOCOL") != "MKS_SERIAL":
+            return []
+        custom = any(k in cfg for k in ("ESP3D_MKS_ESP_FLAG_PIN", "ESP3D_MKS_BOARD_FLAG_PIN"))
+        return ["custom" if custom else "default (0/4)"]
     if option.startswith("ESP3D_ETH_PHY_TYPE"):
         return [get("ESP3D_ETH_PHY_TYPE")] if get("ETH_FEATURE") != OFF else []
     if option.startswith("SD_DEVICE ("):

@@ -8,6 +8,7 @@ import grbl
 import grblhal
 import repetier
 import smoothieware
+import mks
 
 def isRealTimeCommand(c: int) -> bool:
     # Convertit en entier si ce n'est pas déjà le cas
@@ -32,6 +33,8 @@ def main():
         return
 
     fw_name = sys.argv[1].lower()
+    # --mks: MKS serial protocol (frames), --mks-scan: also ask ESP3D for a Wi-Fi scan
+    use_mks = "--mks" in sys.argv or "--mks-scan" in sys.argv
 
     if fw_name == "marlin":
         fw = marlin
@@ -62,6 +65,11 @@ def main():
         print(common.bcolors.COL_RED+"No serial port found"+common.bcolors.END_COL)
         exit(0)
     ser = serial.Serial(portBoard, 115200, timeout=1)
+    if use_mks:
+        print(common.bcolors.COL_GREEN+"MKS protocol: tie the ESP3D board flag pin (default GPIO 4) to GND"+common.bcolors.END_COL)
+        ser = mks.MKSSerial(ser)
+        if "--mks-scan" in sys.argv:
+            ser.send_scan()
     print(common.bcolors.COL_GREEN+"Now Simulating: " + fw_name + common.bcolors.END_COL)
     starttime = common.current_milli_time()
     # loop forever, just unplug the port to stop the program or do ctrl-c

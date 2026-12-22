@@ -64,6 +64,15 @@
  */
 #define COMMUNICATION_PROTOCOL RAW_SERIAL
 
+/* MKS serial protocol flag pins (MKS_SERIAL only)
+ * ESP3D_MKS_ESP_FLAG_PIN: output, ESP3D sets it low when it has a frame to
+ * send (MKS WiFi module: IO0), default 0
+ * ESP3D_MKS_BOARD_FLAG_PIN: input, the board sets it low when it is ready to
+ * receive a frame (MKS WiFi module: IO4, Marlin WIFI_IO1), default 4
+ */
+// #define ESP3D_MKS_ESP_FLAG_PIN 0
+// #define ESP3D_MKS_BOARD_FLAG_PIN 4
+
 /* Main Serial port / Ouptut 
  * which serial ESP use to communicate to printer (ESP32 has 3 serials
  * available, ESP8266 only 2) USE_SERIAL_0 //for ESP8266/32, also used by
