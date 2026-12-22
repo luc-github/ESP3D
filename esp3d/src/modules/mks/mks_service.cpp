@@ -88,11 +88,18 @@
 #define ERROR_STATE 0x1
 #define SUCCESS_STATE 0x2
 
-#define NB_HOTSPOT_MAX 15
+// Marlin ignores the whole list when it holds 20 hotspots or more
+#define NB_HOTSPOT_MAX 19
+// Marlin keeps a hotspot name only if it is shorter than 32 bytes
+#define HOTSPOT_NAME_MAX_SIZE 31
 
-// Timeouts
+// Timeouts (ms) to wait for the board ready line
+// upload fragments, scan result: the board may be busy writing the file
 #define FRAME_WAIT_TO_SEND_TIMEOUT 2000
-#define ACK_TIMEOUT 5000
+// G-code and network frames, sent from the main loop: in command mode the
+// ready line is low unless the board is leaving an upload (failed upload: up
+// to 10.5 s), so do not block the loop for long
+#define COMMAND_FRAME_WAIT_TIMEOUT 500
 #define NET_FRAME_REFRESH_TIME 10000
 
 #define UPLOAD_BAUD_RATE 1958400
@@ -129,6 +136,8 @@ char MKSService::_moduleId[22] = {0};
 uint8_t MKSService::_uploadStatus = UNKNOW_STATE;
 long MKSService::_commandBaudRate = 115200;
 bool MKSService::_uploadMode = false;
+bool MKSService::_netFrameRequested = false;
+uint32_t MKSService::_lastNetFrameTime = 0;
 uint8_t MKSService::_rxState = RX_WAIT_HEAD;
 uint8_t MKSService::_rxType = 0;
 size_t MKSService::_rxDataLen = 0;
@@ -284,12 +293,14 @@ bool MKSService::begin() {
   // setup the pins
   pinMode(ESP3D_MKS_BOARD_FLAG_PIN, INPUT);
   pinMode(ESP3D_MKS_ESP_FLAG_PIN, OUTPUT);
+  sendFrameDone();
   _started = true;
   // max size is 21
   sprintf(_moduleId, "HJNLM000%02X%02X%02X%02X%02X%02X", WiFi.macAddress()[0],
           WiFi.macAddress()[1], WiFi.macAddress()[2], WiFi.macAddress()[3],
           WiFi.macAddress()[4], WiFi.macAddress()[5]);
   commandMode(true);
+  requestNetworkFrame();
   return true;
 }
 
@@ -305,6 +316,16 @@ void MKSService::uploadMode() {
   esp3d_log("Upload Mode");
   _uploadMode = true;
   esp3d_serial_service.updateBaudRate(UPLOAD_BAUD_RATE);
+}
+
+void MKSService::endUploadMode() {
+  commandMode();
+  ESP3DHal::wait(MKS_UPLOAD_END_DELAY);
+  if (!canSendFrame(FRAME_WAIT_TO_SEND_TIMEOUT)) {
+    esp3d_log_e("Board not ready after upload (board flag pin still high)");
+  }
+  sendFrameDone();
+  requestNetworkFrame();
 }
 
 uint MKSService::getFragmentID(uint32_t fragmentNumber, bool isLast) {
@@ -357,8 +378,7 @@ bool MKSService::sendFirstFragment(const char *filename, size_t filesize) {
     esp3d_log("%c %x", _frame[i], _frame[i]);
   }
   _uploadStatus = UNKNOW_STATE;
-  if (canSendFrame()) {
-    _uploadStatus = UNKNOW_STATE;
+  if (canSendFrame(FRAME_WAIT_TO_SEND_TIMEOUT)) {
     if (esp3d_serial_service.writeBytes(_frame, dataLen + 5) == (dataLen + 5)) {
       esp3d_log("First fragment Ok");
       sendFrameDone();
@@ -398,7 +418,7 @@ bool MKSService::sendFragment(const uint8_t *dataFrame, const size_t dataSize,
   /* for (uint i =0; i< dataLen + 5 ; i++) {
            esp3d_log("%c %x",_frame[i],_frame[i]);
        }*/
-  if (canSendFrame()) {
+  if (canSendFrame(FRAME_WAIT_TO_SEND_TIMEOUT)) {
     _uploadStatus = UNKNOW_STATE;
     if (esp3d_serial_service.writeBytes(_frame, MKS_FRAME_SIZE) ==
         MKS_FRAME_SIZE) {
@@ -413,77 +433,76 @@ bool MKSService::sendFragment(const uint8_t *dataFrame, const size_t dataSize,
   return false;
 }
 
+// Hotspot list (type 0x04), always sent after a scan request: the board waits
+// for it, so a list with no hotspot is sent when nothing is found.
+// Data: count, then for each hotspot: name length, name, RSSI.
 void MKSService::sendWifiHotspots() {
-  uint8_t ssid_name_length;
-  uint dataOffset = 1;
+  size_t dataOffset = 1;
   uint8_t total_hotspots = 0;
   uint8_t currentmode = WiFi.getMode();
+  // the scan needs the station interface
   if (currentmode == WIFI_AP) {
     WiFi.mode(WIFI_AP_STA);
+  } else if (currentmode == WIFI_OFF) {
+    WiFi.mode(WIFI_STA);
   }
-  clearFrame();
   // clean memory
   WiFi.scanDelete();
   int n = WiFi.scanNetworks();
-  esp3d_log("scan done");
-  if (n == 0) {
-    esp3d_log("no networks found");
-  } else {
-    esp3d_log("%d networks found", n);
-    clearFrame();
-    _frame[MKS_FRAME_HEAD_OFFSET] = MKS_FRAME_HEAD_FLAG;
-    _frame[MKS_FRAME_TYPE_OFFSET] = MKS_FRAME_DATA_HOTSPOTS_LIST_TYPE;
-    for (uint8_t i = 0; i < n; ++i) {
-      int8_t signal_rssi = 0;
-      if (total_hotspots > NB_HOTSPOT_MAX) {
-        break;
-      }
-      signal_rssi = WiFi.RSSI(i);
-      // Print SSID and RSSI for each network found
-      esp3d_log("%d: %s (%d) %s", i + 1, WiFi.SSID(i).c_str(), signal_rssi,
-                (WiFi.encryptionType(i) == ENC_TYPE_NONE) ? " " : "*");
-      ssid_name_length = WiFi.SSID(i).length();
-      if (ssid_name_length > MAX_SSID_LENGTH) {
-        esp3d_log_e("Name too long, ignored");
-        continue;
-      }
-      if (signal_rssi < MIN_RSSI) {
-        esp3d_log("Signal too low, ignored");
-        continue;
-      }
-      _frame[MKS_FRAME_DATA_OFFSET + dataOffset] = ssid_name_length;
-      for (uint8_t p = 0; p < ssid_name_length; p++) {
-        _frame[MKS_FRAME_DATA_OFFSET + dataOffset + 1 + p] = WiFi.SSID(i)[p];
-      }
-      _frame[MKS_FRAME_DATA_OFFSET + dataOffset + ssid_name_length + 1] =
-          WiFi.RSSI(i);
-      dataOffset += ssid_name_length + 2;
-      total_hotspots++;
+  esp3d_log("scan done: %d", n);
+  clearFrame();
+  _frame[MKS_FRAME_HEAD_OFFSET] = MKS_FRAME_HEAD_FLAG;
+  _frame[MKS_FRAME_TYPE_OFFSET] = MKS_FRAME_DATA_HOTSPOTS_LIST_TYPE;
+  // n < 0: scan failed, sent as an empty list
+  for (int i = 0; i < n && total_hotspots < NB_HOTSPOT_MAX; ++i) {
+    int32_t signal_rssi = WiFi.RSSI(i);
+    String ssid = WiFi.SSID(i);
+    size_t ssid_name_length = ssid.length();
+    esp3d_log("%d: %s (%d) %s", i + 1, ssid.c_str(), signal_rssi,
+              (WiFi.encryptionType(i) == ENC_TYPE_NONE) ? " " : "*");
+    if (ssid_name_length == 0) {
+      esp3d_log("Hidden network, ignored");
+      continue;
     }
-    _frame[MKS_FRAME_DATA_OFFSET] = total_hotspots;
-    _frame[MKS_FRAME_DATA_OFFSET + dataOffset] = MKS_FRAME_TAIL_FLAG;
-    _frame[MKS_FRAME_DATALEN_OFFSET] = dataOffset & 0xff;
-    _frame[MKS_FRAME_DATALEN_OFFSET + 1] = dataOffset >> 8;
-    esp3d_log("Size of data in frame %d ", dataOffset);
-    for (uint i = 0; i < dataOffset + 5; i++) {
-      esp3d_log("%c %x", _frame[i], _frame[i]);
+    if (ssid_name_length > HOTSPOT_NAME_MAX_SIZE) {
+      esp3d_log("Name too long, ignored");
+      continue;
     }
-    if (canSendFrame()) {
-      if (esp3d_serial_service.writeBytes(_frame, dataOffset + 5) ==
-          (dataOffset + 5)) {
-        esp3d_log("Ok");
-        sendFrameDone();
-      } else {
-        esp3d_log_e("Send scan failed");
-      }
-    } else {
-      esp3d_log_e("Cannot send scan");
+    if (signal_rssi < MIN_RSSI) {
+      esp3d_log("Signal too low, ignored");
+      continue;
     }
-    // clean memory
-    WiFi.scanDelete();
+    // NB_HOTSPOT_MAX x (HOTSPOT_NAME_MAX_SIZE + 2) + 1 fits in a frame
+    _frame[MKS_FRAME_DATA_OFFSET + dataOffset] = (uint8_t)ssid_name_length;
+    memcpy(&_frame[MKS_FRAME_DATA_OFFSET + dataOffset + 1], ssid.c_str(),
+           ssid_name_length);
+    _frame[MKS_FRAME_DATA_OFFSET + dataOffset + ssid_name_length + 1] =
+        (uint8_t)(int8_t)signal_rssi;
+    dataOffset += ssid_name_length + 2;
+    total_hotspots++;
   }
+  // clean memory
+  WiFi.scanDelete();
   // Restore mode
-  WiFi.mode((WiFiMode_t)currentmode);
+  if (WiFi.getMode() != currentmode) {
+    WiFi.mode((WiFiMode_t)currentmode);
+  }
+  _frame[MKS_FRAME_DATA_OFFSET] = total_hotspots;
+  _frame[MKS_FRAME_DATA_OFFSET + dataOffset] = MKS_FRAME_TAIL_FLAG;
+  _frame[MKS_FRAME_DATALEN_OFFSET] = dataOffset & 0xff;
+  _frame[MKS_FRAME_DATALEN_OFFSET + 1] = (dataOffset >> 8) & 0xff;
+  esp3d_log("%d hotspots, size of data in frame %d ", total_hotspots,
+            dataOffset);
+  size_t frameLen = dataOffset + MKS_FRAME_OVERHEAD;
+  if (canSendFrame(FRAME_WAIT_TO_SEND_TIMEOUT)) {
+    if (esp3d_serial_service.writeBytes(_frame, frameLen) == frameLen) {
+      esp3d_log("Ok");
+    } else {
+      esp3d_log_e("Send scan failed");
+    }
+  } else {
+    esp3d_log_e("Cannot send scan");
+  }
   sendFrameDone();
 }
 
@@ -574,7 +593,10 @@ void MKSService::messageWiFiControl(const uint8_t *dataFrame,
       break;
     default:
       esp3d_log_e("WiFi control flag not supported");
+      return;
   }
+  // tell the board the new state at once
+  requestNetworkFrame();
 }
 // Exception handle - but actually not used
 void MKSService::messageException(const uint8_t *dataFrame,
@@ -674,20 +696,23 @@ void MKSService::messageWiFiConfig(const uint8_t *dataFrame,
     esp3d_log("Modifications done - restarting network");
     NetConfig::begin();
   }
+  // the board resends its configuration until the network frame matches it
+  requestNetworkFrame();
 }
 
-bool MKSService::canSendFrame() {
+bool MKSService::canSendFrame(uint32_t timeout) {
   esp3d_log("Is board ready for frame?");
   digitalWrite(ESP3D_MKS_ESP_FLAG_PIN, BOARD_READY_FLAG_VALUE);
   uint32_t startTime = millis();
-  while ((millis() - startTime) < FRAME_WAIT_TO_SEND_TIMEOUT) {
+  while ((millis() - startTime) < timeout) {
     if (digitalRead(ESP3D_MKS_BOARD_FLAG_PIN) == BOARD_READY_FLAG_VALUE) {
       esp3d_log("Yes");
       return true;
     }
     ESP3DHal::wait(0);
   }
-  esp3d_log("Time out no board answer");
+  esp3d_log_e("Board not ready after %d ms (board flag pin %d still high)",
+              timeout, ESP3D_MKS_BOARD_FLAG_PIN);
   return false;
 }
 
@@ -752,7 +777,7 @@ bool MKSService::sendCommandLine(const char *line, size_t len) {
   _frame[MKS_FRAME_DATA_OFFSET + len + 1] = '\n';
   _frame[MKS_FRAME_DATA_OFFSET + dataLen] = MKS_FRAME_TAIL_FLAG;
   esp3d_log("Size of data in frame %d ", dataLen);
-  if (canSendFrame()) {
+  if (canSendFrame(COMMAND_FRAME_WAIT_TIMEOUT)) {
     if (esp3d_serial_service.writeBytes(_frame, frameLen) == frameLen) {
       esp3d_log("Ok");
       sendFrameDone();
@@ -764,194 +789,140 @@ bool MKSService::sendCommandLine(const char *line, size_t len) {
   return false;
 }
 
+// Network frame (type 0x00): sent every NET_FRAME_REFRESH_TIME and when asked
+// by requestNetworkFrame(). It is also the keep-alive of the link, so it is
+// sent while the network is stopped too: then state "link fail", IP 0.0.0.0
+// and the saved Wi-Fi settings.
 bool MKSService::sendNetworkFrame() {
-  size_t dataOffset = 0;
-  String s;
-  static uint32_t lastsend = 0;
-  if (_uploadMode) {
-    return false;
-  }
-  if ((millis() - lastsend) > NET_FRAME_REFRESH_TIME) {
-    lastsend = millis();
-    esp3d_log("Network frame preparation");
-    // Prepare
-    clearFrame();
-    _frame[MKS_FRAME_HEAD_OFFSET] = MKS_FRAME_HEAD_FLAG;
-    _frame[MKS_FRAME_TYPE_OFFSET] = MKS_FRAME_DATA_NETWORK_TYPE;
-    if (NetConfig::getMode() == ESP_WIFI_STA) {
-      esp3d_log("STA Mode");
-      if (WiFi.status() == WL_CONNECTED) {
-        ///////////////////////////////////
-        // IP Segment
-        // IP value
-        IPAddress ip = NetConfig::localIPAddress();
-        _frame[MKS_FRAME_DATA_OFFSET] = ip[0];
-        _frame[MKS_FRAME_DATA_OFFSET + 1] = ip[1];
-        _frame[MKS_FRAME_DATA_OFFSET + 2] = ip[2];
-        _frame[MKS_FRAME_DATA_OFFSET + 3] = ip[3];
-        esp3d_log("IP %d.%d.%d.%d", _frame[MKS_FRAME_DATA_OFFSET],
-                  _frame[MKS_FRAME_DATA_OFFSET + 1],
-                  _frame[MKS_FRAME_DATA_OFFSET + 2],
-                  _frame[MKS_FRAME_DATA_OFFSET + 3]);
-        //////////////////////////////////
-        // State Segment
-        // Connected state (OK)
-        _frame[MKS_FRAME_DATA_OFFSET + 6] = MKS_FRAME_NETWORK_OK_STATE;
-      } else {
-        ///////////////////////////////////
-        // IP Segment
-        // No need - bytes are already cleared
-        //////////////////////////////////
-        // State Segment
-        // Connected state (Disconnected)
-        _frame[MKS_FRAME_DATA_OFFSET + 6] = MKS_FRAME_NETWORK_FAIL_STATE;
-      }
-      //////////////////////////////////
-      // Mode Segment
-      _frame[MKS_FRAME_DATA_OFFSET + 7] = MKS_FRAME_NETWORK_STA_MODE;
-      //////////////////////////////////
-      // Wifi_name_len Segment
-      s = ESP3DSettings::readString(ESP_STA_SSID);
-      _frame[MKS_FRAME_DATA_OFFSET + 8] = s.length();
-      dataOffset = MKS_FRAME_DATA_OFFSET + 9;
-      //////////////////////////////////
-      // Wifi_name Segment
-      strcpy((char *)&_frame[dataOffset], s.c_str());
-      dataOffset += s.length();
-      //////////////////////////////////
-      // Wifi_key_len Segment
-      s = ESP3DSettings::readString(ESP_STA_PASSWORD);
-      _frame[dataOffset] = s.length();
-      dataOffset++;
-      //////////////////////////////////
-      // Wifi_key Segment
-      strcpy((char *)&_frame[dataOffset], s.c_str());
-      dataOffset += s.length();
-    } else if (NetConfig::getMode() == ESP_WIFI_AP ||
-               (NetConfig::getMode() == ESP_AP_SETUP)) {
-      esp3d_log("AP Mode");
-      ///////////////////////////////////
-      // IP Segment
-      // IP value
-      IPAddress ip = NetConfig::localIPAddress();
-      _frame[MKS_FRAME_DATA_OFFSET] = ip[0];
-      _frame[MKS_FRAME_DATA_OFFSET + 1] = ip[1];
-      _frame[MKS_FRAME_DATA_OFFSET + 2] = ip[2];
-      _frame[MKS_FRAME_DATA_OFFSET + 3] = ip[3];
-      //////////////////////////////////
-      // State Segment
-      // Connected state (OK)
-      _frame[MKS_FRAME_DATA_OFFSET + 6] = MKS_FRAME_NETWORK_OK_STATE;
-      //////////////////////////////////
-      // Mode Segment
-      _frame[MKS_FRAME_DATA_OFFSET + 7] = MKS_FRAME_NETWORK_AP_MODE;
-      //////////////////////////////////
-      // Wifi_name_len Segment
-      String s = ESP3DSettings::readString(ESP_AP_SSID);
-      _frame[MKS_FRAME_DATA_OFFSET + 8] = s.length();
-      dataOffset = MKS_FRAME_DATA_OFFSET + 9;
-      //////////////////////////////////
-      // Wifi_name Segment
-      strcpy((char *)&_frame[dataOffset], s.c_str());
-      dataOffset += s.length();
-      //////////////////////////////////
-      // Wifi_key_len Segment
-      s = ESP3DSettings::readString(ESP_AP_PASSWORD);
-      _frame[dataOffset] = s.length();
-      dataOffset++;
-      //////////////////////////////////
-      // Wifi_key Segment
-      strcpy((char *)&_frame[dataOffset], s.c_str());
-      dataOffset += s.length();
-    } else {
-      // not supported
-      esp3d_log_e("Mode not supported : %d ", NetConfig::getMode());
-      return false;
+  IPAddress ip(0, 0, 0, 0);
+  uint8_t state = MKS_FRAME_NETWORK_FAIL_STATE;
+  uint8_t mode = MKS_FRAME_NETWORK_STA_MODE;
+  uint8_t netMode =
+      NetConfig::started() ? NetConfig::getMode() : (uint8_t)ESP_NO_NETWORK;
+  esp3d_log("Network frame preparation");
+  if (netMode == ESP_WIFI_STA) {
+    if (WiFi.status() == WL_CONNECTED) {
+      ip = NetConfig::localIPAddress();
+      state = MKS_FRAME_NETWORK_OK_STATE;
     }
-    //////////////////////////////////
-    // Cloud Services port Segment
-    // hard coded
-    uint16_t telnet_port = 23;
-    #if defined(TELNET_FEATURE) 
-    telnet_port = telnet_server.port();
-    #endif //TELNET_FEATURE 
-    _frame[MKS_FRAME_DATA_OFFSET + 4] = (telnet_port) & 0xff;
-    _frame[MKS_FRAME_DATA_OFFSET + 5] = ((telnet_port) >> 8) & 0xff;
-    esp3d_log("Cloud port: %d", (telnet_port));
-
-    //////////////////////////////////
-    // Cloud State Segment
-    // hard coded as disabled in upstream FW
-    _frame[dataOffset] = MKS_FRAME_CLOUD_DISABLED_STATE;
-    dataOffset++;
-    //////////////////////////////////
-    // Cloud host len Segment
-    // Use ESP3D IP instead
-    s = NetConfig::localIPAddress().toString();
-    _frame[dataOffset] = s.length();
-    dataOffset++;
-    //////////////////////////////////
-    // Cloud host Segment
-    // Use ESP3D IP instead
-    strcpy((char *)&_frame[dataOffset], s.c_str());
-    dataOffset += s.length();
-    //////////////////////////////////
-    // Cloud host port Segment
-    // use webserver port instead
-    _frame[dataOffset] = (HTTP_Server::port()) & 0xff;
-    dataOffset++;
-    _frame[dataOffset] = ((HTTP_Server::port()) >> 8) & 0xff;
-    dataOffset++;
-    //////////////////////////////////
-    // Module id len Segment
-    // Use hostname instead
-    _frame[dataOffset] = strlen(_moduleId);
-    dataOffset++;
-    //////////////////////////////////
-    // Module id  Segment
-    strcpy((char *)&_frame[dataOffset], _moduleId);
-    dataOffset += strlen(_moduleId);
-    //////////////////////////////////
-    // FW version len Segment
-    _frame[dataOffset] = strlen(FW_VERSION) + 6;
-    dataOffset++;
-    //////////////////////////////////
-    // FW version  Segment
-    strcpy((char *)&_frame[dataOffset], "ESP3D_" FW_VERSION);
-    dataOffset += strlen(FW_VERSION) + 6;
-    //////////////////////////////////
-    // Tail Segment
-    _frame[dataOffset] = MKS_FRAME_TAIL_FLAG;
-
-    //////////////////////////////////
-    // Data len Segment
-    // Calculated from above
-    _frame[MKS_FRAME_DATALEN_OFFSET] = (dataOffset - 4) & 0xff;
-    _frame[MKS_FRAME_DATALEN_OFFSET + 1] = ((dataOffset - 4) >> 8) & 0xff;
-    esp3d_log("Size of data in frame %d ", dataOffset - 4);
-    if (canSendFrame()) {
-      if (esp3d_serial_service.writeBytes(_frame, dataOffset + 1) ==
-          (dataOffset + 1)) {
-        esp3d_log("Ok");
-        sendFrameDone();
-        return true;
-      }
+  } else if (netMode == ESP_WIFI_AP || netMode == ESP_AP_SETUP) {
+    ip = NetConfig::localIPAddress();
+    state = MKS_FRAME_NETWORK_OK_STATE;
+    mode = MKS_FRAME_NETWORK_AP_MODE;
+  } else {
+    // network stopped (or not Wi-Fi): report the saved Wi-Fi settings
+    uint8_t radioMode = ESP3DSettings::readByte(ESP_RADIO_MODE);
+    if (radioMode == ESP_WIFI_AP || radioMode == ESP_AP_SETUP) {
+      mode = MKS_FRAME_NETWORK_AP_MODE;
     }
-    sendFrameDone();
-    esp3d_log_e("Failed");
   }
-
-  return false;
+  bool isAP = (mode == MKS_FRAME_NETWORK_AP_MODE);
+  String ssid = ESP3DSettings::readString(isAP ? ESP_AP_SSID : ESP_STA_SSID);
+  String password =
+      ESP3DSettings::readString(isAP ? ESP_AP_PASSWORD : ESP_STA_PASSWORD);
+  String host = ip.toString();
+  esp3d_log("Mode %d, state %x, IP %s", mode, state, host.c_str());
+  // settings sizes are bounded (SSID 32, password 64): the frame is far
+  // below MKS_FRAME_SIZE
+  clearFrame();
+  _frame[MKS_FRAME_HEAD_OFFSET] = MKS_FRAME_HEAD_FLAG;
+  _frame[MKS_FRAME_TYPE_OFFSET] = MKS_FRAME_DATA_NETWORK_TYPE;
+  //////////////////////////////////
+  // IP Segment
+  _frame[MKS_FRAME_DATA_OFFSET] = ip[0];
+  _frame[MKS_FRAME_DATA_OFFSET + 1] = ip[1];
+  _frame[MKS_FRAME_DATA_OFFSET + 2] = ip[2];
+  _frame[MKS_FRAME_DATA_OFFSET + 3] = ip[3];
+  //////////////////////////////////
+  // Cloud Services port Segment (not read by Marlin): telnet port
+  uint16_t telnet_port = 23;
+#if defined(TELNET_FEATURE)
+  telnet_port = telnet_server.port();
+#endif  // TELNET_FEATURE
+  _frame[MKS_FRAME_DATA_OFFSET + 4] = (telnet_port) & 0xff;
+  _frame[MKS_FRAME_DATA_OFFSET + 5] = ((telnet_port) >> 8) & 0xff;
+  //////////////////////////////////
+  // State Segment
+  _frame[MKS_FRAME_DATA_OFFSET + 6] = state;
+  //////////////////////////////////
+  // Mode Segment
+  _frame[MKS_FRAME_DATA_OFFSET + 7] = mode;
+  //////////////////////////////////
+  // Wifi_name_len + Wifi_name Segments
+  size_t dataOffset = MKS_FRAME_DATA_OFFSET + 8;
+  _frame[dataOffset++] = ssid.length();
+  memcpy(&_frame[dataOffset], ssid.c_str(), ssid.length());
+  dataOffset += ssid.length();
+  //////////////////////////////////
+  // Wifi_key_len + Wifi_key Segments
+  _frame[dataOffset++] = password.length();
+  memcpy(&_frame[dataOffset], password.c_str(), password.length());
+  dataOffset += password.length();
+  //////////////////////////////////
+  // Cloud State Segment: disabled (cloud not supported)
+  _frame[dataOffset++] = MKS_FRAME_CLOUD_DISABLED_STATE;
+  //////////////////////////////////
+  // Cloud host len + Cloud host Segments: ESP3D IP instead (not read by
+  // Marlin when the cloud is disabled)
+  _frame[dataOffset++] = host.length();
+  memcpy(&_frame[dataOffset], host.c_str(), host.length());
+  dataOffset += host.length();
+  //////////////////////////////////
+  // Cloud host port Segment: web server port instead
+  _frame[dataOffset++] = (HTTP_Server::port()) & 0xff;
+  _frame[dataOffset++] = ((HTTP_Server::port()) >> 8) & 0xff;
+  //////////////////////////////////
+  // Module id len + Module id Segments
+  size_t idLen = strlen(_moduleId);
+  _frame[dataOffset++] = idLen;
+  memcpy(&_frame[dataOffset], _moduleId, idLen);
+  dataOffset += idLen;
+  //////////////////////////////////
+  // FW version len + FW version Segments
+  const char *version = "ESP3D_" FW_VERSION;
+  size_t versionLen = strlen(version);
+  _frame[dataOffset++] = versionLen;
+  memcpy(&_frame[dataOffset], version, versionLen);
+  dataOffset += versionLen;
+  //////////////////////////////////
+  // Tail Segment
+  _frame[dataOffset] = MKS_FRAME_TAIL_FLAG;
+  //////////////////////////////////
+  // Data len Segment
+  size_t dataLen = dataOffset - MKS_FRAME_DATA_OFFSET;
+  _frame[MKS_FRAME_DATALEN_OFFSET] = dataLen & 0xff;
+  _frame[MKS_FRAME_DATALEN_OFFSET + 1] = (dataLen >> 8) & 0xff;
+  esp3d_log("Size of data in frame %d ", dataLen);
+  size_t frameLen = dataOffset + 1;
+  bool res = false;
+  if (canSendFrame(COMMAND_FRAME_WAIT_TIMEOUT)) {
+    if (esp3d_serial_service.writeBytes(_frame, frameLen) == frameLen) {
+      esp3d_log("Ok");
+      res = true;
+    }
+  }
+  sendFrameDone();
+  if (!res) {
+    esp3d_log_e("Network frame not sent");
+  }
+  return res;
 }
 
 void MKSService::clearFrame(uint start) {
   memset(&_frame[start], 0, sizeof(_frame) - start);
 }
+
+// Main loop (Esp3D::handle()), whether the network runs or not
 void MKSService::handle() {
-  if (_started) {
+  if (!_started || _uploadMode) {
+    return;
+  }
+  if (_netFrameRequested ||
+      (millis() - _lastNetFrameTime) > NET_FRAME_REFRESH_TIME) {
+    _netFrameRequested = false;
+    _lastNetFrameTime = millis();
     sendNetworkFrame();
   }
-  // network frame every 10s
 }
 void MKSService::end() { _started = false; }
 

@@ -38,6 +38,14 @@
 // the main loop handles them: their data is small (network config: 99 bytes)
 #define MKS_PENDING_FRAMES_COUNT 2
 #define MKS_PENDING_FRAME_DATA_SIZE 128
+// After the first upload fragment the board waits 1 s, opens the file, then
+// switches to the upload baud rate; its ready line stays low meanwhile, so
+// the ESP waits this long (ms) before the first data fragment
+#define MKS_FIRST_FRAGMENT_DELAY 2000
+// After the last fragment the board closes the file and needs about 1.7 s to
+// go back to the command baud rate; its ready line goes high only 200 ms
+// after the end, so the ESP waits this long (ms) before checking it
+#define MKS_UPLOAD_END_DELAY 2000
 #include "../../core/esp3d_message.h"
 
 // Type of a received frame that holds text from the board (G-code replies)
@@ -45,8 +53,13 @@
 
 class MKSService {
  public:
+  // Started once at boot, after the serial service, and kept running while
+  // the network is stopped: the network frame is the link keep-alive (the
+  // board resets the ESP after 120 s without any byte)
   static bool begin();
-  static bool sendNetworkFrame();
+  // Ask for a network frame at the next handle() (network started, stopped
+  // or changed)
+  static void requestNetworkFrame() { _netFrameRequested = true; }
   static bool dispatch(ESP3DMessage* message);
   static bool sendGcodeFrame(const char* cmd);
   // Sends one frame per line of cmd[0..len); false if a line is longer than
@@ -81,8 +94,14 @@ class MKSService {
   static uint getFragmentID(uint32_t fragmentNumber, bool isLast = false);
   static void commandMode(bool fromSettings = false);
   static void uploadMode();
+  // Back to command mode after the last fragment: waits for the board to
+  // leave its upload mode (MKS_UPLOAD_END_DELAY, then its ready line)
+  static void endUploadMode();
 
  private:
+  static bool sendNetworkFrame();
+  static bool _netFrameRequested;
+  static uint32_t _lastNetFrameTime;
   static uint8_t _uploadStatus;
   static long _commandBaudRate;
   static void sendWifiHotspots();
@@ -93,7 +112,8 @@ class MKSService {
   static void messageWiFiConfig(const uint8_t* dataFrame,
                                 const size_t dataSize);
   static void clearFrame(uint start = 0);
-  static bool canSendFrame();
+  // Waits up to timeout ms for the board ready line
+  static bool canSendFrame(uint32_t timeout);
   static void sendFrameDone();
   static bool _started;
   static uint8_t _frame[MKS_FRAME_SIZE];

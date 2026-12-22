@@ -380,7 +380,8 @@ bool NetServices::begin() {
   }
 #endif  // CAMERA_DEVICE
 #if COMMUNICATION_PROTOCOL == MKS_SERIAL
-  MKSService::begin();
+  // MKS service runs from boot: tell the board the new network state
+  MKSService::requestNetworkFrame();
 #endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
   if (!res) {
     end();
@@ -402,7 +403,8 @@ void NetServices::end() {
   }
   _started = false;
 #if COMMUNICATION_PROTOCOL == MKS_SERIAL
-  MKSService::end();
+  // MKS service keeps running (link keep-alive): report "link fail"
+  MKSService::requestNetworkFrame();
 #endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 #ifdef CAMERA_DEVICE
   esp3d_camera.end();
@@ -453,9 +455,6 @@ void NetServices::end() {
 
 void NetServices::handle() {
   if (_started) {
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-    MKSService::handle();
-#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 #ifdef MDNS_FEATURE
     esp3d_mDNS.handle();
 #endif  // MDNS_FEATURE

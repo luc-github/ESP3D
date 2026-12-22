@@ -77,10 +77,16 @@ that the MCU is ready to receive".
 - ESP → MCU: ESP IO0 is set as an input with pull-up by Marlin (`WIFI_IO0`) but **never read**.
 - No frame needs a reply, except the G-code command (text reply `ok`).
 
+> **Marlin**: in command mode the line is low almost all the time; it is high while the board leaves
+> an upload (about 1.4 s, and up to 10.5 s after a failed upload). It does **not** go high while the
+> board opens the file after a first fragment (§2.3).
+>
 > **ESP3D**: before each frame ESP3D drives its flag pin low (`ESP3D_MKS_ESP_FLAG_PIN`, default
-> GPIO 0), waits up to 2 s for the board flag pin (`ESP3D_MKS_BOARD_FLAG_PIN`, default GPIO 4) to
-> be low, sends the frame, then drives its flag pin high again. If the board pin never goes low the
-> frame is not sent. Both pins are set in `configuration.h`; the `esp32-mks` variant uses 32/33.
+> GPIO 0), waits for the board flag pin (`ESP3D_MKS_BOARD_FLAG_PIN`, default GPIO 4) to be low,
+> sends the frame, then drives its flag pin high again. The wait is up to 2 s for upload fragments
+> and the hotspot list, up to 500 ms for G-code and network frames (sent from the main loop). If
+> the board pin never goes low the frame is not sent and an error is logged. Both pins are set in
+> `configuration.h`; the `esp32-mks` variant uses 32/33.
 
 ### Baud rates
 
@@ -140,9 +146,13 @@ Sent every 10 s, no reply.
 >   the board keeps sending them.
 >
 > **ESP3D**:
-> - Sent every 10 s while the network services run (not in upload mode). STA mode: the IP and
->   `0x0A` when connected, IP 0.0.0.0 and `0x05` when not; mode `0x02`; name and password of the
->   STA settings. AP mode (and AP setup mode): AP IP, `0x0A`, mode `0x01`, AP settings.
+> - Sent from boot every 10 s (not in upload mode), and at once when the network starts or stops,
+>   after a network configuration (§3.1), a Wi-Fi control (§3.10) and an upload. It is sent while
+>   the network is stopped too, so the board does not reset the ESP.
+> - STA mode: the IP and `0x0A` when connected, IP 0.0.0.0 and `0x05` when not; mode `0x02`; name
+>   and password of the STA settings. AP mode (and AP setup mode): AP IP, `0x0A`, mode `0x01`, AP
+>   settings. Network stopped (or not Wi-Fi): IP 0.0.0.0, `0x05`, mode and settings of the saved
+>   radio mode (AP or AP setup: `0x01` and AP settings, else `0x02` and STA settings).
 > - Port: the telnet port (23 when telnet is not built).
 > - Cloud: state `0x00`; Cloud_host is the ESP IP as text and Cloud_port the HTTP port (not read by
 >   Marlin, since the state is 0).
@@ -215,9 +225,14 @@ Sent at the command baud rate. No reply.
 > - The board waits **1 s**, closes any open file, opens the new one, then switches its serial port
 >   to 1958400 baud with DMA reception and drives IO4 low when ready.
 >
-> **ESP3D**: refuses an empty name or one longer than 29 bytes (path included). The
-> file size comes from the upload argument `"s" + filename`, else from `Content-Length`. After the
-> frame, ESP3D switches to 1958400 baud. If the frame cannot be sent, the upload fails (HTTP 500).
+> **Marlin**: the ready line (IO4) is not driven high during the 1 s wait and the file opening: the
+> ESP cannot see when the board is ready for the first data fragment.
+>
+> **ESP3D**: refuses an empty name or one longer than 29 bytes (path included). The file size comes
+> from the upload argument `filename + "S"` (as for the other upload handlers), else `"s" + filename`,
+> else 0 (`Content-Length` is the size of the multipart body, not of the file). After the frame,
+> ESP3D switches to 1958400 baud and waits 2 s (`MKS_FIRST_FRAGMENT_DELAY`) before the first data
+> fragment. If the frame cannot be sent, the upload fails (HTTP 500).
 
 ### 2.4 File upload: data fragment (type 0x03)
 
@@ -244,9 +259,15 @@ Each frame is **padded with zeros to 1024 bytes** after the tail.
 >   deletes the file if the upload failed. **The ESP is not told the result**: the exception frame
 >   (MCU → ESP 0x03) is never sent. The result is only shown on the board display.
 >
+> **Marlin**: after the last fragment the board needs about 1.7 s to close the file and go back to
+> the command baud rate (it drives IO4 high 200 ms after the end, low again when done). If the ESP
+> stops in the middle of an upload, the board stays in upload mode until its 8 s timeout.
+>
 > **ESP3D**: fragments of 1015 data bytes, the last one with bit 31 and the remaining data; the
-> ESP waits for IO4 before each fragment (up to 2 s), then goes back to the command baud rate
-> after the last fragment or on failure. The HTTP result is based on the ESP side only.
+> ESP waits for IO4 before each fragment (up to 2 s). After the last fragment it goes back to the
+> command baud rate, waits 2 s (`MKS_UPLOAD_END_DELAY`) then up to 2 s for IO4, so that the next
+> G-code is not lost, and sends a network frame. On failure it goes back to the command baud rate
+> at once. The HTTP result is based on the ESP side only (all fragments sent).
 
 Upload sequence:
 
@@ -282,8 +303,9 @@ Each entry is: name length (1), name, RSSI (1).
 > **Marlin**: a name is kept only if its length is < 32; names whose first byte is over `0x80`
 > (non-ASCII) and duplicates are skipped. The board waits for this frame after it sent 0x07.
 >
-> **ESP3D**: up to 16 hotspots; names over 32 characters and signals under `MIN_RSSI` are skipped.
-> When nothing is found, no frame is sent (planned: always send one, with N = 0).
+> **ESP3D**: the list is always sent, with N = 0 when nothing is found or the scan fails. Up to 19
+> hotspots; hidden networks (empty name), names of 32 bytes or more (ignored by Marlin) and signals
+> under `MIN_RSSI` are skipped.
 
 ## 3. MCU → ESP
 
@@ -376,8 +398,8 @@ Frame: `A5 07 00 00 FC`.
 > **Marlin**: sent when the Wi-Fi list screen opens, from the settings screen in station mode, and
 > after an `M997` if the board has no list yet. The board shows the list when 0x04 arrives.
 >
-> **ESP3D**: in AP mode the radio switches to AP + STA for the scan, then back. The scan blocks
-> the ESP main loop for a few seconds.
+> **ESP3D**: in AP mode the radio switches to AP + STA for the scan, and with the network stopped
+> to STA, then back. The scan blocks the ESP main loop for a few seconds.
 
 ### 3.9 Manual IP (type 0x08)
 
@@ -399,5 +421,6 @@ No reply.
 > - `0x02`: stops the network;
 > - `0x03`: stops the network and clears the station name and password (other settings are kept).
 >
-> These frames are handled even while the network is stopped. While it is stopped, no network
-> frame is sent, so after 120 s the board resets the ESP module (§1).
+> These frames are handled even while the network is stopped. A network frame follows each of
+> them; while the network is stopped it reports "link fail" (§2.1), so the board does not reset the
+> ESP module.

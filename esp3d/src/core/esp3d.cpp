@@ -65,6 +65,9 @@
 #if defined(USB_CDC_CLIENT_FEATURE)
 #include "../modules/usb-cdc/usb_cdc_service.h"
 #endif  // USB_CDC_CLIENT_FEATURE
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+#include "../modules/mks/mks_service.h"
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 
 bool Esp3D::restart = false;
 
@@ -135,6 +138,10 @@ bool Esp3D::begin() {
     esp3d_log_e("Error with serial service");
     res = false;
   }
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  // runs whether the network is started or not: link keep-alive
+  MKSService::begin();
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 #endif  // COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL ==
         // MKS_SERIAL
   // Serial bridge
@@ -203,6 +210,9 @@ void Esp3D::handle() {
   esp3d_serial_service.handle();
 #endif  // COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL ==
         // MKS_SERIAL
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  MKSService::handle();
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 #if defined(ESP_SERIAL_BRIDGE_OUTPUT)
   serial_bridge_service.handle();
 #endif  // ESP_SERIAL_BRIDGE_OUTPUT
@@ -244,6 +254,9 @@ bool Esp3D::end() {
 #if defined(WIFI_FEATURE) || defined(ETH_FEATURE)
   NetConfig::end();
 #endif  // WIFI_FEATURE || ETH_FEATURE
+#if COMMUNICATION_PROTOCOL == MKS_SERIAL
+  MKSService::end();
+#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 #if defined(FILESYSTEM_FEATURE)
   ESP_FileSystem::end();
 #endif  // FILESYSTEM_FEATURE

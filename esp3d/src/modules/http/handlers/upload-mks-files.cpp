@@ -49,7 +49,10 @@ void HTTP_Server::MKSFileupload() {
       _upload_status = UPLOAD_STATUS_ONGOING;
       size_t fileSize = 0;
       String filename = upload.filename;
-      String sfilename = "s" + filename;
+      // size argument: filename + "S" (as the other upload handlers) or
+      // "s" + filename (older clients)
+      String sizeArgName = filename + "S";
+      String oldSizeArgName = "s" + filename;
       esp3d_log("Filename: %s", filename.c_str());
       // No / in filename
       if (filename[0] == '/') {
@@ -80,15 +83,20 @@ void HTTP_Server::MKSFileupload() {
           ESP3DHal::wait(10);
         }
       }
-      if (_webserver->hasArg(sfilename)) {
-        fileSize = _webserver->arg(sfilename).toInt();
-      } else if (_webserver->hasHeader("Content-Length")) {
-        fileSize = _webserver->header("Content-Length").toInt();
+      // no size argument: 0 (Content-Length is the size of the whole
+      // multipart body, not of the file; Marlin does not use this value)
+      if (_webserver->hasArg(sizeArgName)) {
+        fileSize = _webserver->arg(sizeArgName).toInt();
+      } else if (_webserver->hasArg(oldSizeArgName)) {
+        fileSize = _webserver->arg(oldSizeArgName).toInt();
       }
       fragmentID = 0;
       esp3d_log("Filename: %s Size:%d", filename.c_str(), fileSize);
       if (MKSService::sendFirstFragment(filename.c_str(), fileSize)) {
         MKSService::uploadMode();
+        // the board ready line stays low while it opens the file and
+        // switches its baud rate: no feedback, so wait
+        ESP3DHal::wait(MKS_FIRST_FRAGMENT_DELAY);
       } else {
         // board not ready or file name not valid: send no fragment
         _upload_status = UPLOAD_STATUS_FAILED;
@@ -124,13 +132,15 @@ void HTTP_Server::MKSFileupload() {
         esp3d_log("Upload end");
         fragmentID = MKSService::getFragmentID(fragmentID, true);
         esp3d_log("Send %d chars in Fragment %d", buf2sendlen, fragmentID);
+        // The board does not report the result (no exception frame in
+        // Marlin): success means all fragments were sent
         if (MKSService::sendFragment(buf2send, buf2sendlen, fragmentID)) {
           _upload_status = UPLOAD_STATUS_SUCCESSFUL;
+          MKSService::endUploadMode();
         } else {
           _upload_status = UPLOAD_STATUS_FAILED;
           pushError(ESP_ERROR_FILE_CLOSE, "File close failed");
         }
-        MKSService::commandMode();
       }
     } else {
       // error

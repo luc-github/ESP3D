@@ -2,7 +2,7 @@
 
 Status: draft (2026-12-22). Source of the audit: `docs/Transfer protocal  between ESP and MCU.pdf` (V1.0)
 and the Marlin MCU side (`Marlin/src/lcd/extui/mks_ui/wifi_module.cpp`, `draw_set.cpp`, 2.1.x).
-Nothing is changed yet; each step below is a separate change, built with
+Phases 1-3 are done (state in each phase); each step below is a separate change, built with
 `python tools/build_variants/build_variants.py --docker esp8266-mks esp32-mks`.
 
 ## Reference: where the PDF is wrong (Marlin is the reference)
@@ -108,6 +108,27 @@ on hardware.**
    instead of `ESP3DSettings::reset(true)` (which resets all network settings).
 
 ## Phase 3 — protocol behaviour
+
+**State (2026-12-22): code done, builds OK (`esp8266-mks`, `esp32-mks`, native build), not tested
+on hardware.**
+- Item 1: 0x04 always sent (N = 0 when nothing is found or the scan fails); up to 19 hotspots;
+  hidden SSIDs and names >= 32 bytes skipped; scan also works with the network stopped (STA mode
+  for the scan).
+- Item 2: `MKSService::begin()` / `handle()` / `end()` moved to `Esp3D` (after the serial
+  service), so the network frame is sent from boot, network started or not. `NetServices`
+  begin/end and frames 0x00 / 0x09 call `requestNetworkFrame()` (frame at the next loop). Stopped
+  network: IP 0.0.0.0, state `0x05`, mode and SSID/password of the saved radio mode.
+  Side effect: the board no longer resets the ESP after 120 s while the network is stopped or
+  failed to start (that reset used to retry the network start).
+- Item 3: Marlin check: IO4 is **not** driven high while the board waits 1 s and opens the file,
+  so ESP3D waits `MKS_FIRST_FRAGMENT_DELAY` (2 s) after switching to upload baud rate. After the
+  last fragment `endUploadMode()`: command baud rate, `MKS_UPLOAD_END_DELAY` (2 s, Marlin needs
+  ~1.7 s and drives IO4 high only 200 ms after the end), then up to 2 s for IO4, then a network
+  frame. `canSendFrame()` logs an error naming the pin on timeout.
+- Item 4: size from `filename + "S"`, else `"s" + filename`, else 0; `Content-Length` no longer
+  used.
+- Item 5: `canSendFrame(timeout)`: 500 ms for G-code and network frames, 2 s for upload fragments
+  and the hotspot list (no command queue).
 
 1. Scan reply: always send a 0x04 frame, with 0 hotspots when nothing is found (Marlin waits for
    it after sending 0x07); allow up to 19 hotspots (Marlin ignores the whole list when N >= 20,
