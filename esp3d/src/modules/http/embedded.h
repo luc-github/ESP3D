@@ -20,7 +20,7 @@
 
 #ifndef __embedded_h
 #define __embedded_h
-// embedded-page-sha256: 0c2ceaf86608ae8d0e2cf63f58813bd1dfe73ab1b7a28d669b800cc1cffe2473
+// embedded-page-sha256: 56b2dffe4e19492aba67abbba2423041f33eefa6f090c817f169f9604c164afd
 #define tool_html_gz_size  6801
 const unsigned char tool_html_gz[6801] PROGMEM = {
    0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x0a, 0xed, 0x7c, 0x8b, 0x72, 0xdb, 0x38,

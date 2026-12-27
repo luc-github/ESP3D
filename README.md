@@ -1,3 +1,5 @@
+**English** | [Français](README.fr.md) | [简体中文](README.zh-cn.md) | [繁體中文](README.zh-tw.md)
+
 # ESP3D 3.X ![ESP3D](https://img.shields.io/badge/dynamic/json?label=ESP3D&query=$.version&url=https://raw.githubusercontent.com/luc-github/ESP3D/refs/heads/3.X/info.json)
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
 [![All Contributors](https://img.shields.io/badge/all_contributors-30-orange.svg?style=flat-square)](#contributors-)
@@ -5,25 +7,25 @@
 <img src="https://github.com/luc-github/ESP3D/blob/3.X/images/Screen/logo2.png">
 Firmware for ESP8266/ESP8285 and ESP32 (original, pico, S2, S3, C3, C6) used with 3D printer/Sand-Table and CNC 
 
-To compile ESP3D you need to edit the configuration.h according your needs.   
-You can also generate it, using [![Development  Version](https://img.shields.io/badge/ESP3D-Configurator-red?style=for-the-badge&logo=preact)](https://luc-github.github.io/) which simplify a lot this step.   
+To compile ESP3D you need to edit the configuration.h according to your needs.   
+You can also generate it, using [![Development  Version](https://img.shields.io/badge/ESP3D-Configurator-red?style=for-the-badge&logo=preact)](https://luc-github.github.io/) which greatly simplifies this step.   
 or click here: https://luc-github.github.io/      
 
-ESP3D 3.X use [![Development  Version](https://img.shields.io/badge/Devt-v3.X-yellow?style=plastic&label=ESP3D-WEBUI)](https://github.com/luc-github/ESP3D-WEBUI/tree/3.X), but it is built according your system and your system firmware:[![Development  Version](https://img.shields.io/badge/Devt-v3.X-yellow?style=plastic&label=WebUI%20Packages)](https://github.com/luc-github/ESP3D-WEBUI/tree/3.X/dist/). 
+ESP3D 3.X uses [![Development  Version](https://img.shields.io/badge/Devt-v3.X-yellow?style=plastic&label=ESP3D-WEBUI)](https://github.com/luc-github/ESP3D-WEBUI/tree/3.X), but it is built according to your system and your system firmware: [![Development  Version](https://img.shields.io/badge/Devt-v3.X-yellow?style=plastic&label=WebUI%20Packages)](https://github.com/luc-github/ESP3D-WEBUI/tree/3.X/dist/). 
 
-so you need to use the right one, the [ESP3D-Configurator](https://luc-github.github.io/) may also help you to download the correct version for your needs.
+So you need to use the right one: the [ESP3D-Configurator](https://luc-github.github.io/) may also help you to download the correct version for your needs.
 
 ![Development](https://img.shields.io/badge/dynamic/json?label=Development&query=$.devt&color=green&style=plastic&url=https://raw.githubusercontent.com/luc-github/ESP3D/refs/heads/3.X/info.json)
-[![Development  Version](https://img.shields.io/badge/Devt-v3.X-yellow?style=plastic&label=ESP3D-WEBUI)](https://github.com/luc-github/ESP3D-WEBUI/tree/3.)
+[![Development  Version](https://img.shields.io/badge/Devt-v3.X-yellow?style=plastic&label=ESP3D-WEBUI)](https://github.com/luc-github/ESP3D-WEBUI/tree/3.X)
 ![GitHub last commit (branch)](https://img.shields.io/github/last-commit/luc-github/ESP3D/3.X?style=plastic)
-[![github-ci](https://github.com/luc-github/ESP3D/workflows/build-ci/badge.svg)](https://github.com/luc-github/ESP3D/actions/workflows/build-ci.yml)
+[![github-ci](https://github.com/luc-github/ESP3D/actions/workflows/build-variants.yml/badge.svg?branch=3.X)](https://github.com/luc-github/ESP3D/actions/workflows/build-variants.yml)
 
 
 Please go to [esp3d.io](https://esp3d.io/esp3d/version-3x/) for documentation and installation
 
 ## Build from source
 
-Clone with the submodules (WebUI and the embedded fallback page):
+Clone with the submodule (the embedded fallback page):
 
 ```bash
 git clone --recursive https://github.com/luc-github/ESP3D.git
@@ -132,32 +134,32 @@ of the box.
 
 # Chat
 
-Please use discord : [![discord](https://img.shields.io/discord/752822148795596940?color=blue&label=discord&logo=discord)](https://discord.gg/Z4ujTwE)
+Please use Discord: [![discord](https://img.shields.io/discord/752822148795596940?color=blue&label=discord&logo=discord)](https://discord.gg/Z4ujTwE)
 
 # Credits: embedded code / inspiration code
 
-- FTP server come from Jean-Michel Gallego https://github.com/gallegojm/Arduino-Ftp-Server
-- WebDav server come from David Gauchard https://github.com/d-a-v/ESPWebDAV
-- Mks support come from https://github.com/makerbase-mks/MKS-WIFI
-- Pushover support come from https://github.com/ArduinoHannover/Pushover
-- Email support come from https://github.com/CosmicBoris/ESP8266SMTP and https://www.electronicshub.org/send-an-email-using-esp8266/
-- Telegram support come from https://medium.com/@xabaras/sending-a-message-to-a-telegram-channel-the-easy-way-eb0a0b32968
-- HomeAssistant support come from https://developers.home-assistant.io/docs/api/rest/
+- FTP server comes from Jean-Michel Gallego https://github.com/gallegojm/Arduino-Ftp-Server
+- WebDav server comes from David Gauchard https://github.com/d-a-v/ESPWebDAV
+- MKS support comes from https://github.com/makerbase-mks/MKS-WIFI
+- Pushover support comes from https://github.com/ArduinoHannover/Pushover
+- Email support comes from https://github.com/CosmicBoris/ESP8266SMTP and https://www.electronicshub.org/send-an-email-using-esp8266/
+- Telegram support comes from https://medium.com/@xabaras/sending-a-message-to-a-telegram-channel-the-easy-way-eb0a0b32968
+- HomeAssistant support comes from https://developers.home-assistant.io/docs/api/rest/
 
 # Credits: libraries
 
-- Websockets come from Markus Sattler https://github.com/Links2004/arduinoWebSockets
-- BMx280MI come from Gregor Christandl https://bitbucket.org/christandlg/bmx280mi
-- DHT sensor come from beegee_tokyo http://desire.giesecke.tk/index.php/2018/01/30/esp32-dht11/
-- ESP32SSDP come from luc-github https://github.com/luc-github/ESP32SSDP
-- ESP8266-Arduino-Lua come from François Dugast but esp8266/esp32 compatible version is here https://github.com/luc-github/ESP8266-Arduino-Lua as PR is not merged
-- ESP8266 and ESP32 Oled Driver for SSD1306 display come from Daniel Eichhorn, Fabrice Weinberg https://github.com/ThingPulse/esp8266-oled-ssd1306
-- LittleFS_esp32 come from lorol https://github.com/lorol/LITTLEFS
-- lv_arduino come from Pavel Brychta <pablo@xpablo.cz> https://littlevgl.com
-- SdFat come from Bill Greiman https://github.com/greiman/SdFat
-- TFT_eSPI come from Bodmer https://github.com/Bodmer/TFT_eSPI
-- ESP8266 core come from https://github.com/esp8266/Arduino
-- ESP32 core come from https://github.com/espressif/arduino-esp32
+- WebSockets comes from Markus Sattler https://github.com/Links2004/arduinoWebSockets
+- BMx280MI comes from Gregor Christandl https://bitbucket.org/christandlg/bmx280mi
+- DHT sensor comes from beegee_tokyo http://desire.giesecke.tk/index.php/2018/01/30/esp32-dht11/
+- ESP32SSDP comes from luc-github https://github.com/luc-github/ESP32SSDP
+- ESP8266-Arduino-Lua comes from François Dugast but esp8266/esp32 compatible version is here https://github.com/luc-github/ESP8266-Arduino-Lua as PR is not merged
+- ESP8266 and ESP32 Oled Driver for SSD1306 display comes from Daniel Eichhorn, Fabrice Weinberg https://github.com/ThingPulse/esp8266-oled-ssd1306
+- LittleFS_esp32 comes from lorol https://github.com/lorol/LITTLEFS
+- lv_arduino comes from Pavel Brychta <pablo@xpablo.cz> https://littlevgl.com
+- SdFat comes from Bill Greiman https://github.com/greiman/SdFat
+- TFT_eSPI comes from Bodmer https://github.com/Bodmer/TFT_eSPI
+- ESP8266 core comes from https://github.com/esp8266/Arduino
+- ESP32 core comes from https://github.com/espressif/arduino-esp32
 
 
 ## Contributors ✨

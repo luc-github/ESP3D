@@ -32,7 +32,6 @@ TARGET = "esp3d"
 FORMAT_VERSION = 1
 STAMP_PREFIX = "// embedded-page-sha256: "
 STAMP_RE = re.compile(r"^// embedded-page-sha256: ([0-9a-f]{64})\s*$", re.M)
-TEXT_EXTS = {".js", ".css", ".html", ".json", ".txt", ".md"}
 INPUT_DIRS = ("src", "config", "assets")
 INPUT_FILES = ("package.json", "package-lock.json")
 IGNORED_FILES = {".menu-last.json"}
@@ -80,12 +79,17 @@ def iter_inputs(embedded_dir):
 
 
 def inputs_sha256(embedded_dir):
+    """Hash of the page sources, identical on Windows, Linux and macOS."""
     digest = hashlib.sha256()
     digest.update(f"format={FORMAT_VERSION};target={TARGET}\n".encode("ascii"))
-    for path in sorted(iter_inputs(embedded_dir)):
-        rel = path.relative_to(embedded_dir).as_posix()
-        data = path.read_bytes()
-        if path.suffix.lower() in TEXT_EXTS:
+    # Sort on the text of the relative path: Path objects compare without
+    # case on Windows and with case elsewhere.
+    inputs = {p.relative_to(embedded_dir).as_posix(): p for p in iter_inputs(embedded_dir)}
+    for rel in sorted(inputs):
+        data = inputs[rel].read_bytes()
+        # Line endings depend on the git checkout (core.autocrlf). A file with
+        # a NUL byte is binary and hashed as is, whatever its extension.
+        if b"\0" not in data:
             data = data.replace(b"\r\n", b"\n")
         digest.update(rel.encode("utf-8") + b"\0")
         digest.update(hashlib.sha256(data).digest())
