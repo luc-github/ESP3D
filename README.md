@@ -1,4 +1,4 @@
-**English** | [Français](README.fr.md) | [简体中文](README.zh-cn.md) | [繁體中文](README.zh-tw.md)
+**English** | [Français](README.fr.md) | [Español](README.es.md) | [简体中文](README.zh-cn.md) | [繁體中文](README.zh-tw.md)
 
 # ESP3D 3.X ![ESP3D](https://img.shields.io/badge/dynamic/json?label=ESP3D&query=$.version&url=https://raw.githubusercontent.com/luc-github/ESP3D/refs/heads/3.X/info.json)
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
