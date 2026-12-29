@@ -185,6 +185,10 @@ bool ESP3DSerialService::begin(uint8_t serialIndex) {
     }
     Serials[_serialIndex]->setRxBufferSize(SERIAL_RX_BUFFER_SIZE);
     Serials[_serialIndex]->begin(br, ESP_SERIAL_PARAM, _rxPin, _txPin);
+    // Move bytes out of the 128-byte UART FIFO when 64 are in, not at the core's default of 120:
+    // at 1 Mbaud 8 free bytes last only 80 us, and a late interrupt then loses data; 64 last 640 us.
+    // After begin(): it starts the driver with the default and ignores a value set before.
+    Serials[_serialIndex]->setRxFIFOFull(64);
     _baudRate = br;
     if (_id == MAIN_SERIAL) {
       Serials[_serialIndex]->onReceive(receiveSerialCb);

@@ -101,7 +101,11 @@
 /* Serial buffer size
  *  Maximum size of the serial buffer
  */
+#if defined(ARDUINO_ARCH_ESP32)
+#define SERIAL_RX_BUFFER_SIZE 4096  // Room for long replies, such as M503
+#else
 #define SERIAL_RX_BUFFER_SIZE 512
+#endif
 
 /************************************
  *
