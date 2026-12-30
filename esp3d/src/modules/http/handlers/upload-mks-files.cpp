@@ -63,6 +63,10 @@ void HTTP_Server::MKSFileupload() {
       // if SD on TFT  1:<path>
       // if SD on Robin 0:<path> or just <path>
 
+      // The board accepts a file while it prints: it closes the printed file
+      // and stops its main loop until the end of the upload
+      bool printerIdle = MKSService::isPrinterIdle();
+
       if (_webserver->hasArg("rpath")) {
         String upload_filename = _webserver->arg("rpath") + "/" + filename;
         filename = upload_filename;
@@ -79,8 +83,10 @@ void HTTP_Server::MKSFileupload() {
             cmd += "1";
             filename.remove(0, strlen("SD:"));
           }
-          MKSService::sendGcodeFrame(cmd.c_str());
-          ESP3DHal::wait(10);
+          if (printerIdle) {
+            MKSService::sendGcodeFrame(cmd.c_str());
+            ESP3DHal::wait(10);
+          }
         }
       }
       // no size argument: 0 (Content-Length is the size of the whole
@@ -92,11 +98,15 @@ void HTTP_Server::MKSFileupload() {
       }
       fragmentID = 0;
       esp3d_log("Filename: %s Size:%d", filename.c_str(), fileSize);
-      if (MKSService::sendFirstFragment(filename.c_str(), fileSize)) {
-        MKSService::uploadMode();
-        // the board ready line stays low while it opens the file and
-        // switches its baud rate: no feedback, so wait
-        ESP3DHal::wait(MKS_FIRST_FRAGMENT_DELAY);
+      if (!printerIdle) {
+        _upload_status = UPLOAD_STATUS_FAILED;
+        pushError(ESP_ERROR_START_UPLOAD,
+                  "Upload rejected, printer is busy or does not answer", 409);
+      } else if (MKSService::sendFirstFragment(filename.c_str(), fileSize)) {
+        if (!MKSService::uploadMode()) {
+          _upload_status = UPLOAD_STATUS_FAILED;
+          pushError(ESP_ERROR_FILE_CREATION, "File creation failed");
+        }
       } else {
         // board not ready or file name not valid: send no fragment
         _upload_status = UPLOAD_STATUS_FAILED;
@@ -132,11 +142,13 @@ void HTTP_Server::MKSFileupload() {
         esp3d_log("Upload end");
         fragmentID = MKSService::getFragmentID(fragmentID, true);
         esp3d_log("Send %d chars in Fragment %d", buf2sendlen, fragmentID);
-        // The board does not report the result (no exception frame in
-        // Marlin): success means all fragments were sent
         if (MKSService::sendFragment(buf2send, buf2sendlen, fragmentID)) {
-          _upload_status = UPLOAD_STATUS_SUCCESSFUL;
-          MKSService::endUploadMode();
+          if (MKSService::endUploadMode()) {
+            _upload_status = UPLOAD_STATUS_SUCCESSFUL;
+          } else {
+            _upload_status = UPLOAD_STATUS_FAILED;
+            pushError(ESP_ERROR_FILE_CLOSE, "File not saved by the board");
+          }
         } else {
           _upload_status = UPLOAD_STATUS_FAILED;
           pushError(ESP_ERROR_FILE_CLOSE, "File close failed");
@@ -149,11 +161,9 @@ void HTTP_Server::MKSFileupload() {
     }
   }
   if (_upload_status == UPLOAD_STATUS_FAILED) {
+    // the board first: cancelUpload() and the web page can wait
+    MKSService::abortUploadMode();
     cancelUpload();
-    // TBC need to do that
-    // MKSService::sendFragment(nullptr,0,MKSService::getFragmentID(fragmentID,
-    // true));
-    MKSService::commandMode();
   }
 }
 #endif  // HTTP_FEATURE && (COMMUNICATION_PROTOCOL == MKS_SERIAL)

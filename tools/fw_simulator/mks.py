@@ -12,7 +12,11 @@
 # Frame: 0xA5, type, data length (2 bytes, LSB first), data, 0xFC.
 # The IO4 handshake cannot go through a serial port: tie the ESP3D board flag
 # pin (ESP3D_MKS_BOARD_FLAG_PIN, default GPIO 4) to GND so ESP3D always sees
-# the board as ready.
+# the board as ready. The end of an upload is reported with an exception frame
+# (0x03), as the development version of Marlin does: without it ESP3D waits for
+# a pulse on this pin and reports a failed upload.
+# M997 (printer state) is answered here: ESP3D asks it before an upload.
+import time
 import esp3d_common as common
 
 HEAD = 0xA5
@@ -28,6 +32,7 @@ ESP_TYPE_HOTSPOTS = 0x04
 # board -> ESP3D
 BOARD_TYPE_NET = 0x00
 BOARD_TYPE_TEXT = 0x02
+BOARD_TYPE_EXCEPTION = 0x03
 BOARD_TYPE_SCAN = 0x07
 BOARD_TYPE_WIFI_CTRL = 0x09
 
@@ -154,7 +159,11 @@ class MKSSerial:
             log("Byte outside frame: 0x{:02X}".format(c), common.bcolors.COL_ORANGE)
 
     def handle_frame(self, frame_type, data):
-        if frame_type == ESP_TYPE_GCODE:
+        if frame_type == ESP_TYPE_GCODE and data.strip() == b"M997":
+            log("M997: answer IDLE")
+            self.ser.write(encode(BOARD_TYPE_TEXT, b"ok\r\n"))
+            self.ser.write(encode(BOARD_TYPE_TEXT, b"M997 IDLE\r\n"))
+        elif frame_type == ESP_TYPE_GCODE:
             self.text_in.extend(data)
             if not data.endswith(b"\n"):
                 self.text_in.extend(b"\n")
@@ -226,6 +235,12 @@ class MKSSerial:
             log("Bad fragment", common.bcolors.COL_RED)
             return
         frag = d[0] | (d[1] << 8) | (d[2] << 16) | (d[3] << 24)
+        if frag == 0x7FFFFFFF:
+            log("Upload aborted by ESP3D", common.bcolors.COL_ORANGE)
+            if self.follow_upload_baud:
+                self.ser.baudrate = self.command_baud
+                self.state = WAIT_HEAD
+            return
         last = bool(frag & 0x80000000)
         self.upload_received += len(d) - 4
         if last:
@@ -235,5 +250,9 @@ class MKSSerial:
             if self.follow_upload_baud:
                 self.ser.baudrate = self.command_baud
                 self.state = WAIT_HEAD
+            # the board needs some time to leave its upload mode
+            time.sleep(0.6)
+            log("Upload saved: send exception frame (0x03) code 2")
+            self.ser.write(encode(BOARD_TYPE_EXCEPTION, bytes([2])))
         elif (frag & 0x7FFFFFFF) % 50 == 0:
             log("Fragment {} ({} bytes so far)".format(frag, self.upload_received))

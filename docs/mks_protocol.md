@@ -85,7 +85,8 @@ that the MCU is ready to receive".
 > GPIO 0), waits for the board flag pin (`ESP3D_MKS_BOARD_FLAG_PIN`, default GPIO 4) to be low,
 > sends the frame, then drives its flag pin high again. The wait is up to 2 s for upload fragments
 > and the hotspot list, up to 500 ms for G-code and network frames (sent from the main loop). If
-> the board pin never goes low the frame is not sent and an error is logged. Both pins are set in
+> the board pin never goes low the frame is not sent and an error is logged. Two G-code frames are at
+> least 30 ms apart (§2.2). Both pins are set in
 > `configuration.h`; the `esp32-mks` variant uses 32/33.
 
 ### Baud rates
@@ -147,7 +148,7 @@ Sent every 10 s, no reply.
 >
 > **ESP3D**:
 > - Sent from boot every 10 s (not in upload mode), and at once when the network starts or stops,
->   after a network configuration (§3.1), a Wi-Fi control (§3.10) and an upload. It is sent while
+>   after a network configuration that changes a setting (§3.1), a Wi-Fi control (§3.10) and an upload. It is sent while
 >   the network is stopped too, so the board does not reset the ESP.
 > - STA mode: the IP and `0x0A` when connected, IP 0.0.0.0 and `0x05` when not; mode `0x02`; name
 >   and password of the STA settings. AP mode (and AP setup mode): AP IP, `0x0A`, mode `0x01`, AP
@@ -158,7 +159,7 @@ Sent every 10 s, no reply.
 >   Marlin, since the state is 0).
 > - Id_string: `HJNLM000` + the station MAC address as 12 hex digits (20 characters), read at
 >   boot even when the Wi-Fi is off.
-> - Ver_string: `ESP3D_` + firmware version.
+> - Ver_string: `ESP3D_` + firmware version, cut to 19 characters.
 
 ### 2.2 G-code command (type 0x01)
 
@@ -175,9 +176,15 @@ for each command, plus any extra information.
 > - Commands not handled by the MKS code go to a 288-byte FIFO. `ok` is sent at once if 96 bytes
 >   stay free, otherwise later. If the FIFO cannot take the line, it is **dropped without `ok`**.
 >
-> **ESP3D**: one frame per line (the message is split on `\r` and `\n`, empty lines skipped), so
-> that a frame never holds more than the Marlin FIFO can take. A message with a line over 97 bytes
-> is refused before anything is sent.
+> **Marlin 2.1.2.5**: a line received while the board empties this FIFO, or within the next 6 turns of
+> its loop, is **dropped without `ok`** (`wait_tick`). Fixed in the development branch (November 2026).
+>
+> **ESP3D**: the message is split on `\r` and `\n`, empty lines are skipped, and the lines are grouped in
+> frames of at most 192 data bytes, so that a frame fits in the FIFO and each line gets its `ok` at once.
+> A line that starts with `N` starts a new frame. The next G-code frame waits 30 ms, plus 8 ms for each
+> line of the previous frame after the first one. If the board command queue is full (long moves), the
+> FIFO can still overflow: a client that sends many lines must wait for each `ok`. A message with a line
+> over 97 bytes is refused before anything is sent.
 
 MKS commands handled by the board itself (the PDF list, checked against Marlin):
 
@@ -199,8 +206,11 @@ MKS commands handled by the board itself (the PDF list, checked against Marlin):
 | `M998 <0\|1>` | Selects the file system: 0 USB disk, 1 SD card (only when not printing) |
 | `M115` | `ok`, then `FIRMWARE_NAME:Robin_nano` (the PDF example "MKS Robin Nano V2.1.0" is not what Marlin sends) |
 
-> **Marlin**: in the versions read, M998 reads its value with `atoi()` on the string that starts at
-> `M`, which always gives 0: the value given is not applied as expected.
+> **Marlin 2.1.2.5** (all fixed in the development branch, November 2026):
+> - `M998 <0|1>` reads its value on the string that starts at `M`, so it always selects 0 (USB disk);
+>   `M20 1:/` and `M23 1:/<file>` do select the SD card;
+> - `M23 <file>` without `/` before the name fails (`file.open failed`);
+> - after an upload, every `M23` fails until the next `M20`.
 >
 > **ESP3D**: the upload handler sends `M998 0` for an `rpath` starting with `USB:` and `M998 1`
 > for `SD:` before the first fragment.
@@ -222,6 +232,12 @@ Sent at the command baud rate. No reply.
 >   into another 30-byte buffer: **a name longer than 29 bytes overflows the MCU memory**. Keep
 >   path + name at 29 bytes at most. The name must also pass Marlin's `sanitizeName()` (8.3 name
 >   unless `LONG_FILENAME_WRITE_SUPPORT`), else the upload fails on the board.
+> - **A path is not supported**: `/` is replaced by `_`, and the file is created in the root. In
+>   2.1.2.5 a name of more than 5 characters is cut to 5 characters + `~1.GCO`, so `piece_v1.gcode` and
+>   `piece_v2.gcode` are the same file (`PIECE~1.GCO`). The development branch adds a tag made from
+>   the whole name, and accepts names of up to 255 bytes.
+> - **The board does not check that it is idle**: it closes the file being printed and stops its main
+>   loop (temperature management included) until the end of the upload.
 > - fileLen is stored but **not used**.
 > - The board waits **1 s**, closes any open file, opens the new one, then switches its serial port
 >   to 1958400 baud with DMA reception and drives IO4 low when ready.
@@ -231,9 +247,10 @@ Sent at the command baud rate. No reply.
 >
 > **ESP3D**: refuses an empty name or one longer than 29 bytes (path included). The file size comes
 > from the upload argument `filename + "S"` (as for the other upload handlers), else `"s" + filename`,
-> else 0 (`Content-Length` is the size of the multipart body, not of the file). After the frame,
-> ESP3D switches to 1958400 baud and waits 2 s (`MKS_FIRST_FRAGMENT_DELAY`) before the first data
-> fragment. If the frame cannot be sent, the upload fails (HTTP 500).
+> else 0 (`Content-Length` is the size of the multipart body, not of the file). Before the frame ESP3D
+> asks the state of the printer (`M997`, up to 3 times) and refuses the upload unless the answer is
+> `M997 IDLE`. After the frame it waits 2 s (`MKS_FIRST_FRAGMENT_DELAY`), then switches to 1958400
+> baud. The upload fails if the frame cannot be sent or if the board reports an error meanwhile (§3.4).
 
 ### 2.4 File upload: data fragment (type 0x03)
 
@@ -257,8 +274,11 @@ Each frame is **padded with zeros to 1024 bytes** after the tail.
 > - The number must be the previous one + 1, else the upload fails. The last fragment may hold no
 >   data.
 > - After the last fragment the board closes the file, goes back to the command baud rate and
->   deletes the file if the upload failed. **The ESP is not told the result**: the exception frame
->   (MCU → ESP 0x03) is never sent. The result is only shown on the board display.
+>   deletes the file if the upload failed. Marlin 2.1.2.5 does not send the result; the development
+>   branch sends an exception frame (MCU → ESP 0x03, §3.4). In both, the ready line shows it: high
+>   for about 0.6 s then low after a success, high for 10.5 s after a failure.
+> - Marlin 2.1.2.5 does not check its very last write: if only this one fails, it reports a success
+>   and keeps a truncated file. The ESP cannot see it.
 >
 > **Marlin**: after the last fragment the board needs about 1.7 s to close the file and go back to
 > the command baud rate (it drives IO4 high 200 ms after the end, low again when done). If the ESP
@@ -266,15 +286,18 @@ Each frame is **padded with zeros to 1024 bytes** after the tail.
 >
 > **ESP3D**: fragments of 1015 data bytes, the last one with bit 31 and the remaining data; the
 > ESP waits for IO4 before each fragment (up to 2 s). After the last fragment it goes back to the
-> command baud rate, waits 2 s (`MKS_UPLOAD_END_DELAY`) then up to 2 s for IO4, so that the next
-> G-code is not lost, and sends a network frame. On failure it goes back to the command baud rate
-> at once. The HTTP result is based on the ESP side only (all fragments sent).
+> command baud rate and waits up to 8 s (`MKS_UPLOAD_RESULT_TIMEOUT`) for the result: the exception
+> frame, or IO4 high for at least 100 ms then low for 1 s. Without one of them the upload is reported
+> as failed. If the upload is cancelled or fails before the end, ESP3D sends a fragment with number
+> 0x7FFFFFFF: it is not the expected one, so the board stops at once and deletes the file. A network
+> frame follows in all cases.
 
 Upload sequence:
 
-1. (optional) `M998 0|1` as a G-code frame to select the file system;
+1. `M997`: the upload stops here unless the board is idle; then (optional) `M998 0|1` as a G-code frame
+   to select the file system;
 2. first fragment (0x02) at the command baud rate;
-3. ESP and board switch to 1958400 baud;
+3. ESP and board switch to 1958400 baud (the ESP 2 s after the first fragment);
 4. data fragments (0x03), 1024 bytes each, numbered from 0, bit 31 on the last one;
 5. both sides go back to the command baud rate.
 
@@ -361,10 +384,11 @@ type.
 
 No reply.
 
-> **Marlin**: the frame can be built (`WIFI_EXCEP_INF`) but is **never sent**: the ESP never gets
-> the result of an upload.
+> **Marlin**: 2.1.2.5 never sends it. The development branch sends `0x03` (file open, upload started)
+> before it switches to the upload baud rate, then `0x02` (saved) or `0x01` (failed) once it is back to
+> the command baud rate.
 >
-> **ESP3D**: the code is stored but not used.
+> **ESP3D**: `0x01` and `0x02` give the result of the upload (§2.4), `0x03` is only logged.
 
 ### 3.5 Cloud configuration (type 0x04) — cloud, not supported
 

@@ -42,10 +42,32 @@
 // switches to the upload baud rate; its ready line stays low meanwhile, so
 // the ESP waits this long (ms) before the first data fragment
 #define MKS_FIRST_FRAGMENT_DELAY 2000
-// After the last fragment the board closes the file and needs about 1.7 s to
-// go back to the command baud rate; its ready line goes high only 200 ms
-// after the end, so the ESP waits this long (ms) before checking it
-#define MKS_UPLOAD_END_DELAY 2000
+// After the last fragment the board closes the file, drives its ready line high
+// while it goes back to the command baud rate (at least 400 ms), then low if
+// the file is saved. After a failure the line stays high for 10.5 s. The
+// development version of Marlin also sends the result (exception frame).
+// Longest wait (ms) for the result of an upload
+#define MKS_UPLOAD_RESULT_TIMEOUT 8000
+// Shortest high level (ms) that means "leaving the upload mode": the line also
+// goes high for a short time when the board reception buffer fills up
+#define MKS_UPLOAD_LEAVE_MIN_TIME 100
+// The line must then stay low for this long (ms): a board that was only slow to
+// read the last fragment drives it high again when it leaves the upload mode
+#define MKS_UPLOAD_READY_MIN_TIME 1000
+// Longest G-code data in a frame: the board copies the lines to a 288-byte
+// FIFO and drops, without reply, a line that does not fit; it also needs 96
+// free bytes to answer "ok" at once
+#define MKS_GCODE_FRAME_DATA_MAX_SIZE 192
+// Time (ms) before the next G-code frame, for the first line of a frame and for
+// each other line: Marlin 2.1.2.5 drops, without reply, a line received while
+// it reads its FIFO or within the next 6 turns of its loop
+#define MKS_GCODE_FRAME_GAP 30
+#define MKS_GCODE_LINE_GAP 8
+// Time (ms) given to the board to answer M997, and number of tries
+#define MKS_PRINTER_STATE_TIMEOUT 1000
+#define MKS_PRINTER_STATE_TRIES 3
+// Marlin ignores a firmware version of 20 characters or more
+#define MKS_VERSION_MAX_SIZE 19
 #include "../../core/esp3d_message.h"
 
 // Type of a received frame that holds text from the board (G-code replies)
@@ -62,7 +84,8 @@ class MKSService {
   static void requestNetworkFrame() { _netFrameRequested = true; }
   static bool dispatch(ESP3DMessage* message);
   static bool sendGcodeFrame(const char* cmd);
-  // Sends one frame per line of cmd[0..len); false if a line is longer than
+  // Sends the lines of cmd[0..len), grouped in frames of at most
+  // MKS_GCODE_FRAME_DATA_MAX_SIZE bytes; false if a line is longer than
   // MKS_GCODE_LINE_MAX_SIZE (nothing sent) or a frame cannot be sent
   static bool sendGcodeFrame(const char* cmd, size_t len);
   static void handle();
@@ -93,19 +116,37 @@ class MKSService {
                            uint fragmentID);
   static uint getFragmentID(uint32_t fragmentNumber, bool isLast = false);
   static void commandMode(bool fromSettings = false);
-  static void uploadMode();
+  // After the first fragment: waits for the board (MKS_FIRST_FRAGMENT_DELAY),
+  // then switches to the upload baud rate. False if the board reports that it
+  // cannot create the file
+  static bool uploadMode();
   // Back to command mode after the last fragment: waits for the board to
-  // leave its upload mode (MKS_UPLOAD_END_DELAY, then its ready line)
-  static void endUploadMode();
+  // leave its upload mode. Returns true only if the board saved the file
+  static bool endUploadMode();
+  // Back to command mode after a failed or cancelled upload: makes the board
+  // leave its upload mode and delete the partial file
+  static void abortUploadMode();
+  // Asks the board its state (M997): true only if it answers that it is idle
+  static bool isPrinterIdle();
 
  private:
   static bool sendNetworkFrame();
   static bool _netFrameRequested;
   static uint32_t _lastNetFrameTime;
-  static uint8_t _uploadStatus;
+  // Written by the frame decoder (serial receive task on ESP32)
+  static volatile uint8_t _uploadStatus;
+  static volatile uint8_t _printerState;
+  // Frames that wait for the main loop are kept, not handled, while an HTTP
+  // upload handler waits for the board
+  static bool _holdPendingFrames;
+  static uint32_t _lastGcodeFrameTime;
+  static uint32_t _gcodeFrameGap;
+  static void waitForBoard();
+  static void readStatusFrame(const uint8_t type, const uint8_t* data,
+                              const size_t size);
   static long _commandBaudRate;
   static void sendWifiHotspots();
-  static bool sendCommandLine(const char* line, size_t len);
+  static bool sendGcodeData(size_t dataLen, uint8_t lines);
   static void messageWiFiControl(const uint8_t* dataFrame,
                                  const size_t dataSize);
   static void messageException(const uint8_t* dataFrame, const size_t dataSize);

@@ -90,6 +90,16 @@
 #define UNKNOW_STATE 0x0
 #define ERROR_STATE 0x1
 #define SUCCESS_STATE 0x2
+// Sent by the development version of Marlin when the file is open
+#define STARTED_STATE 0x3
+
+// Printer states (M997)
+#define PRINTER_UNKNOWN 0
+#define PRINTER_IDLE 1
+#define PRINTER_BUSY 2
+
+// Fragment number that never follows the previous one
+#define ABORT_FRAGMENT_NUMBER 0x7FFFFFFF
 
 // Marlin ignores the whole list when it holds 20 hotspots or more
 #define NB_HOTSPOT_MAX 19
@@ -110,7 +120,8 @@
 // A frame whose bytes stop for longer than this is dropped
 #define FRAME_BYTE_TIMEOUT 500
 
-#if ESP3D_SERIAL_BUFFER_SIZE < MKS_FRAME_RX_DATA_MAX_SIZE
+// one more byte: the decoder ends the data with 0x00
+#if ESP3D_SERIAL_BUFFER_SIZE < (MKS_FRAME_RX_DATA_MAX_SIZE + 1)
 #error ESP3D_SERIAL_BUFFER_SIZE is too small for the MKS frame decoder
 #endif
 
@@ -136,7 +147,11 @@ static portMUX_TYPE _pendingMux = portMUX_INITIALIZER_UNLOCKED;
 bool MKSService::_started = false;
 uint8_t MKSService::_frame[MKS_FRAME_SIZE] = {0};
 char MKSService::_moduleId[22] = {0};
-uint8_t MKSService::_uploadStatus = UNKNOW_STATE;
+volatile uint8_t MKSService::_uploadStatus = UNKNOW_STATE;
+volatile uint8_t MKSService::_printerState = PRINTER_UNKNOWN;
+bool MKSService::_holdPendingFrames = false;
+uint32_t MKSService::_lastGcodeFrameTime = 0;
+uint32_t MKSService::_gcodeFrameGap = 0;
 long MKSService::_commandBaudRate = 115200;
 bool MKSService::_uploadMode = false;
 bool MKSService::_netFrameRequested = false;
@@ -205,6 +220,7 @@ bool MKSService::decodeByte(uint8_t c, uint8_t *data, size_t &size,
       if (isTail((char)c)) {
         data[size] = 0x0;
         type = _rxType;
+        readStatusFrame(type, data, size);
         return true;
       }
       esp3d_log_e("Wrong frame tail %x", c);
@@ -251,6 +267,9 @@ bool MKSService::queueFrame(const uint8_t type, const uint8_t *dataFrame,
 }
 
 void MKSService::handlePendingFrames() {
+  if (_holdPendingFrames) {
+    return;
+  }
   PendingFrame frame;
   while (true) {
     bool found = false;
@@ -323,20 +342,75 @@ void MKSService::commandMode(bool fromSettings) {
   _uploadMode = false;
   esp3d_serial_service.updateBaudRate(_commandBaudRate);
 }
-void MKSService::uploadMode() {
+
+bool MKSService::uploadMode() {
+  // The ready line stays low while the board opens the file. The development
+  // version of Marlin reports a failure, still at the command baud rate
+  uint32_t startTime = millis();
+  while ((millis() - startTime) < MKS_FIRST_FRAGMENT_DELAY) {
+    if (_uploadStatus == ERROR_STATE) {
+      esp3d_log_e("The board cannot create the file");
+      return false;
+    }
+    waitForBoard();
+  }
   esp3d_log("Upload Mode");
   _uploadMode = true;
   esp3d_serial_service.updateBaudRate(UPLOAD_BAUD_RATE);
+  return true;
 }
 
-void MKSService::endUploadMode() {
+bool MKSService::endUploadMode() {
+  // back to the command baud rate first: the result frame uses it
   commandMode();
-  ESP3DHal::wait(MKS_UPLOAD_END_DELAY);
-  if (!canSendFrame(FRAME_WAIT_TO_SEND_TIMEOUT)) {
-    esp3d_log_e("Board not ready after upload (board flag pin still high)");
+  uint32_t startTime = millis();
+  uint32_t levelTime = startTime;  // start of the current level of the line
+  bool isHigh = false;
+  bool isLeaving = false;  // the line was high for long enough
+  bool isSaved = false;
+  while ((millis() - startTime) < MKS_UPLOAD_RESULT_TIMEOUT) {
+    if (_uploadStatus == SUCCESS_STATE) {
+      isSaved = true;
+      break;
+    }
+    if (_uploadStatus == ERROR_STATE) {
+      break;
+    }
+    bool high =
+        (digitalRead(ESP3D_MKS_BOARD_FLAG_PIN) != BOARD_READY_FLAG_VALUE);
+    if (high != isHigh) {
+      isHigh = high;
+      levelTime = millis();
+      if (high) {
+        isLeaving = false;
+      }
+    } else if (high) {
+      isLeaving = (millis() - levelTime) >= MKS_UPLOAD_LEAVE_MIN_TIME;
+    } else if (isLeaving &&
+               (millis() - levelTime) >= MKS_UPLOAD_READY_MIN_TIME) {
+      isSaved = true;
+      break;
+    }
+    waitForBoard();
   }
-  sendFrameDone();
+  if (!isSaved) {
+    esp3d_log_e("The board did not save the file");
+  }
   requestNetworkFrame();
+  return isSaved;
+}
+
+void MKSService::abortUploadMode() {
+  if (_uploadMode) {
+    // The board has no cancel frame and waits 8 s for the next fragment: a
+    // wrong fragment number makes it stop at once and delete the file. Never
+    // send a last fragment here: the board would keep a truncated file
+    if (!sendFragment(nullptr, 0, ABORT_FRAGMENT_NUMBER)) {
+      esp3d_log_e("Cannot stop the upload on the board");
+    }
+    requestNetworkFrame();
+  }
+  commandMode();
 }
 
 uint MKSService::getFragmentID(uint32_t fragmentNumber, bool isLast) {
@@ -615,19 +689,73 @@ void MKSService::messageWiFiControl(const uint8_t *dataFrame,
   // tell the board the new state at once
   requestNetworkFrame();
 }
-// Exception handle - but actually not used
+
+// Upload result: already read by readStatusFrame() when the frame was received
 void MKSService::messageException(const uint8_t *dataFrame,
                                   const size_t dataSize) {
   if (dataSize != 1) {
     return;
   }
-  if ((dataFrame[0] == ERROR_STATE) || (dataFrame[0] == SUCCESS_STATE)) {
-    _uploadStatus = dataFrame[0];
-    esp3d_log("Tranfer: %s", dataFrame[0] == ERROR_STATE ? "Error" : "Success");
-  } else {
-    _uploadStatus = UNKNOW_STATE;
-    esp3d_log_e("Tranfer state unknown");
+  switch (dataFrame[0]) {
+    case ERROR_STATE:
+      esp3d_log_e("Transfer: error");
+      break;
+    case SUCCESS_STATE:
+      esp3d_log("Transfer: success");
+      break;
+    case STARTED_STATE:
+      esp3d_log("Transfer: started");
+      break;
+    default:
+      esp3d_log_e("Transfer: unknown state %d", dataFrame[0]);
+      break;
   }
+}
+
+// Called by the decoder for each frame received, so that an upload handler
+// that blocks the main loop sees the answers of the board
+void MKSService::readStatusFrame(const uint8_t type, const uint8_t *data,
+                                 const size_t size) {
+  if (type == MKS_TYPE_EXCEPTION) {
+    if (size == 1 && (data[0] == ERROR_STATE || data[0] == SUCCESS_STATE)) {
+      _uploadStatus = data[0];
+    }
+  } else if (type == MKS_TYPE_TRANSFER) {
+    // "M997 IDLE", "M997 PRINTING" or "M997 PAUSE"
+    if (size >= 9 && memcmp(data, "M997 ", 5) == 0) {
+      _printerState =
+          (memcmp(&data[5], "IDLE", 4) == 0) ? PRINTER_IDLE : PRINTER_BUSY;
+    }
+  }
+}
+
+// Wait a little while the main loop is blocked by an upload handler, and keep
+// receiving: ESP32 has a serial receive task, ESP8266 reads in the main loop
+void MKSService::waitForBoard() {
+#if defined(ARDUINO_ARCH_ESP8266)
+  _holdPendingFrames = true;
+  esp3d_serial_service.handle();
+  _holdPendingFrames = false;
+#endif  // ARDUINO_ARCH_ESP8266
+  ESP3DHal::wait(1);
+}
+
+// No answer is not idle: Marlin does not answer while it pauses or resumes
+bool MKSService::isPrinterIdle() {
+  for (uint8_t i = 0; i < MKS_PRINTER_STATE_TRIES; i++) {
+    _printerState = PRINTER_UNKNOWN;
+    if (sendGcodeFrame("M997")) {
+      uint32_t startTime = millis();
+      while ((millis() - startTime) < MKS_PRINTER_STATE_TIMEOUT) {
+        if (_printerState != PRINTER_UNKNOWN) {
+          return _printerState == PRINTER_IDLE;
+        }
+        waitForBoard();
+      }
+    }
+  }
+  esp3d_log_e("No answer to M997");
+  return false;
 }
 
 void MKSService::messageWiFiConfig(const uint8_t *dataFrame,
@@ -713,8 +841,14 @@ void MKSService::messageWiFiConfig(const uint8_t *dataFrame,
     esp3d_log("Modifications done - restarting network");
     NetConfig::begin();
   }
-  // the board resends its configuration until the network frame matches it
-  requestNetworkFrame();
+  // The board resends its configuration on each network frame that does not
+  // match it. Answer at once to a change only: some values never match (wrong
+  // password: AP fallback; 32-character SSID: ignored by Marlin), and an
+  // immediate answer would start an endless exchange. The periodic network
+  // frame answers the other ones.
+  if (needrestart) {
+    requestNetworkFrame();
+  }
 }
 
 bool MKSService::canSendFrame(uint32_t timeout) {
@@ -726,7 +860,8 @@ bool MKSService::canSendFrame(uint32_t timeout) {
       esp3d_log("Yes");
       return true;
     }
-    ESP3DHal::wait(0);
+    // not 0: on ESP32 it would not give time to the other tasks
+    ESP3DHal::wait(1);
   }
   esp3d_log_e("Board not ready after %d ms (board flag pin %d still high)",
               timeout, ESP3D_MKS_BOARD_FLAG_PIN);
@@ -744,17 +879,19 @@ bool MKSService::sendGcodeFrame(const char *cmd) {
   return sendGcodeFrame(cmd, strlen(cmd));
 }
 
-// One frame per command line: the message is split on '\r' and '\n', empty
-// lines are skipped. All lines are checked first, so a message with a line
-// over MKS_GCODE_LINE_MAX_SIZE is rejected before anything is sent. One line
-// per frame: Marlin queues the lines of a frame in a 288-byte FIFO and drops
-// (without "ok") a line that does not fit.
+// The message is split on '\r' and '\n' and empty lines are skipped. All lines
+// are checked first, so a message with a line over MKS_GCODE_LINE_MAX_SIZE is
+// rejected before anything is sent. Lines are grouped in a frame as long as the
+// board FIFO can take them. A numbered line (N...) starts a frame: Marlin skips
+// the line number on the first line of a frame only.
 bool MKSService::sendGcodeFrame(const char *cmd, size_t len) {
   if (_uploadMode || !cmd) {
     return false;
   }
   for (uint8_t pass = 0; pass < 2; pass++) {
     size_t pos = 0;
+    size_t dataLen = 0;
+    uint8_t lines = 0;
     while (pos < len) {
       size_t end = pos;
       while (end < len && cmd[end] != '\n' && cmd[end] != '\r') {
@@ -767,43 +904,62 @@ bool MKSService::sendGcodeFrame(const char *cmd, size_t len) {
             esp3d_log_e("Command too long for a frame: %d", lineLen);
             return false;
           }
-        } else if (!sendCommandLine(&cmd[pos], lineLen)) {
-          return false;
+        } else {
+          if (dataLen > 0 &&
+              (cmd[pos] == 'N' ||
+               dataLen + lineLen + 2 > MKS_GCODE_FRAME_DATA_MAX_SIZE)) {
+            if (!sendGcodeData(dataLen, lines)) {
+              return false;
+            }
+            dataLen = 0;
+            lines = 0;
+          }
+          if (dataLen == 0) {
+            clearFrame();
+          }
+          memcpy(&_frame[MKS_FRAME_DATA_OFFSET + dataLen], &cmd[pos], lineLen);
+          dataLen += lineLen;
+          lines++;
+          _frame[MKS_FRAME_DATA_OFFSET + dataLen++] = '\r';
+          _frame[MKS_FRAME_DATA_OFFSET + dataLen++] = '\n';
         }
       }
       pos = end + 1;
+    }
+    if (dataLen > 0 && !sendGcodeData(dataLen, lines)) {
+      return false;
     }
   }
   return true;
 }
 
-// Frame type 0x01: line + "\r\n"; len <= MKS_GCODE_LINE_MAX_SIZE
-bool MKSService::sendCommandLine(const char *line, size_t len) {
-  size_t dataLen = len + 2;
+// Frame type 0x01: the lines are already in _frame, each one with "\r\n"
+bool MKSService::sendGcodeData(size_t dataLen, uint8_t lines) {
   size_t frameLen = dataLen + MKS_FRAME_OVERHEAD;
-  if (frameLen > MKS_FRAME_SIZE) {
-    return false;
-  }
-  clearFrame();
   _frame[MKS_FRAME_HEAD_OFFSET] = MKS_FRAME_HEAD_FLAG;
   _frame[MKS_FRAME_TYPE_OFFSET] = MKS_FRAME_DATA_COMMAND_TYPE;
   _frame[MKS_FRAME_DATALEN_OFFSET] = dataLen & 0xff;
   _frame[MKS_FRAME_DATALEN_OFFSET + 1] = (dataLen >> 8) & 0xff;
-  memcpy(&_frame[MKS_FRAME_DATA_OFFSET], line, len);
-  _frame[MKS_FRAME_DATA_OFFSET + len] = '\r';
-  _frame[MKS_FRAME_DATA_OFFSET + len + 1] = '\n';
   _frame[MKS_FRAME_DATA_OFFSET + dataLen] = MKS_FRAME_TAIL_FLAG;
   esp3d_log("Size of data in frame %d ", dataLen);
+  uint32_t elapsed = millis() - _lastGcodeFrameTime;
+  if (elapsed < _gcodeFrameGap) {
+    ESP3DHal::wait(_gcodeFrameGap - elapsed);
+  }
+  bool res = false;
   if (canSendFrame(COMMAND_FRAME_WAIT_TIMEOUT)) {
     if (esp3d_serial_service.writeBytes(_frame, frameLen) == frameLen) {
       esp3d_log("Ok");
-      sendFrameDone();
-      return true;
+      res = true;
     }
+    _lastGcodeFrameTime = millis();
+    _gcodeFrameGap = MKS_GCODE_FRAME_GAP + (lines - 1) * MKS_GCODE_LINE_GAP;
   }
-  esp3d_log_e("Failed");
+  if (!res) {
+    esp3d_log_e("Failed");
+  }
   sendFrameDone();
-  return false;
+  return res;
 }
 
 // Network frame (type 0x00): sent every NET_FRAME_REFRESH_TIME and when asked
@@ -898,6 +1054,9 @@ bool MKSService::sendNetworkFrame() {
   // FW version len + FW version Segments
   const char *version = "ESP3D_" FW_VERSION;
   size_t versionLen = strlen(version);
+  if (versionLen > MKS_VERSION_MAX_SIZE) {
+    versionLen = MKS_VERSION_MAX_SIZE;
+  }
   _frame[dataOffset++] = versionLen;
   memcpy(&_frame[dataOffset], version, versionLen);
   dataOffset += versionLen;
