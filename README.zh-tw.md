@@ -1,4 +1,4 @@
-[English](README.md) | [Français](README.fr.md) | [Español](README.es.md) | [简体中文](README.zh-cn.md) | **繁體中文**
+[English](README.md) | [Français](README.fr.md) | [Español](README.es.md) | [Italiano](README.it.md) | [简体中文](README.zh-cn.md) | **繁體中文**
 
 # ESP3D 3.X ![ESP3D](https://img.shields.io/badge/dynamic/json?label=ESP3D&query=$.version&url=https://raw.githubusercontent.com/luc-github/ESP3D/refs/heads/3.X/info.json)
 <img src="https://github.com/luc-github/ESP3D/blob/3.X/images/Screen/logo2.png">
