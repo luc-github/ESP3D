@@ -143,10 +143,10 @@ git submodule update --init
 - BMx280MI 来自 Gregor Christandl https://bitbucket.org/christandlg/bmx280mi
 - DHT 传感器来自 beegee_tokyo http://desire.giesecke.tk/index.php/2018/01/30/esp32-dht11/
 - ESP32SSDP 来自 luc-github https://github.com/luc-github/ESP32SSDP
-- ESP8266-Arduino-Lua 来自 François Dugast，但由于 PR 尚未合并，兼容 esp8266/esp32 的版本在这里：<https://github.com/luc-github/ESP8266-Arduino-Lua>
+- EspLuaEngine 来自 luc-github https://github.com/luc-github/EspLuaEngine ，灵感来自 François Dugast 的 ESP8266-Arduino-Lua https://github.com/fdu/ESP8266-Arduino-Lua
+- esp32-usb-serial 来自 luc-github https://github.com/luc-github/esp32-usb-serial ，基于 Espressif 的 USB 主机组件
 - 用于 SSD1306 显示屏的 ESP8266 和 ESP32 OLED 驱动来自 Daniel Eichhorn, Fabrice Weinberg https://github.com/ThingPulse/esp8266-oled-ssd1306
-- LittleFS_esp32 来自 lorol https://github.com/lorol/LITTLEFS
-- lv_arduino 来自 Pavel Brychta <pablo@xpablo.cz> https://littlevgl.com
+- LVGL 来自 LVGL Kft https://github.com/lvgl/lvgl
 - SdFat 来自 Bill Greiman https://github.com/greiman/SdFat
 - TFT_eSPI 来自 Bodmer https://github.com/Bodmer/TFT_eSPI
 - ESP8266 核心来自 https://github.com/esp8266/Arduino

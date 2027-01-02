@@ -28,3 +28,9 @@ I need IDF 5.1 to use the USB Host VCP component, so I had to use the latest ver
 > [!IMPORTANT]  
 >
 >THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Credits
+
+- [Espressif USB host components](https://github.com/espressif/idf-extra-components/tree/master/usb) (Apache 2.0): CDC-ACM, VCP, CH34x (also Copyright WCH), CP210x and FTDI drivers; the originals are in `original_components/`, the modified versions in `src/`.
+
+The full license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

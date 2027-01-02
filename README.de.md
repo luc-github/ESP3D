@@ -150,10 +150,10 @@ Bitte nutzen Sie Discord: [![discord](https://img.shields.io/discord/75282214879
 - BMx280MI stammt von Gregor Christandl https://bitbucket.org/christandlg/bmx280mi
 - Die Bibliothek für DHT-Sensoren stammt von beegee_tokyo http://desire.giesecke.tk/index.php/2018/01/30/esp32-dht11/
 - ESP32SSDP stammt von luc-github https://github.com/luc-github/ESP32SSDP
-- ESP8266-Arduino-Lua stammt von François Dugast, die mit esp8266/esp32 kompatible Version befindet sich jedoch hier: https://github.com/luc-github/ESP8266-Arduino-Lua , da der PR nicht gemergt wurde
+- EspLuaEngine stammt von luc-github https://github.com/luc-github/EspLuaEngine , inspiriert von ESP8266-Arduino-Lua von François Dugast https://github.com/fdu/ESP8266-Arduino-Lua
+- esp32-usb-serial stammt von luc-github https://github.com/luc-github/esp32-usb-serial , basierend auf den USB-Host-Komponenten von Espressif
 - Der OLED-Treiber für ESP8266 und ESP32 mit SSD1306-Display stammt von Daniel Eichhorn, Fabrice Weinberg https://github.com/ThingPulse/esp8266-oled-ssd1306
-- LittleFS_esp32 stammt von lorol https://github.com/lorol/LITTLEFS
-- lv_arduino stammt von Pavel Brychta <pablo@xpablo.cz> https://littlevgl.com
+- LVGL stammt von LVGL Kft https://github.com/lvgl/lvgl
 - SdFat stammt von Bill Greiman https://github.com/greiman/SdFat
 - TFT_eSPI stammt von Bodmer https://github.com/Bodmer/TFT_eSPI
 - Der ESP8266-Core stammt von https://github.com/esp8266/Arduino

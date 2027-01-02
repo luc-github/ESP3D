@@ -146,10 +146,10 @@ Utilisez Discord : [![discord](https://img.shields.io/discord/752822148795596940
 - BMx280MI vient de Gregor Christandl https://bitbucket.org/christandlg/bmx280mi
 - La bibliothèque des capteurs DHT vient de beegee_tokyo http://desire.giesecke.tk/index.php/2018/01/30/esp32-dht11/
 - ESP32SSDP vient de luc-github https://github.com/luc-github/ESP32SSDP
-- ESP8266-Arduino-Lua vient de François Dugast, mais la version compatible esp8266/esp32 est ici : https://github.com/luc-github/ESP8266-Arduino-Lua, car la PR n'est pas fusionnée
+- EspLuaEngine vient de luc-github https://github.com/luc-github/EspLuaEngine , inspiré d'ESP8266-Arduino-Lua de François Dugast https://github.com/fdu/ESP8266-Arduino-Lua
+- esp32-usb-serial vient de luc-github https://github.com/luc-github/esp32-usb-serial , basé sur les composants USB hôte d'Espressif
 - Le pilote OLED ESP8266 et ESP32 pour écran SSD1306 vient de Daniel Eichhorn, Fabrice Weinberg https://github.com/ThingPulse/esp8266-oled-ssd1306
-- LittleFS_esp32 vient de lorol https://github.com/lorol/LITTLEFS
-- lv_arduino vient de Pavel Brychta <pablo@xpablo.cz> https://littlevgl.com
+- LVGL vient de LVGL Kft https://github.com/lvgl/lvgl
 - SdFat vient de Bill Greiman https://github.com/greiman/SdFat
 - TFT_eSPI vient de Bodmer https://github.com/Bodmer/TFT_eSPI
 - Le core ESP8266 vient de https://github.com/esp8266/Arduino
